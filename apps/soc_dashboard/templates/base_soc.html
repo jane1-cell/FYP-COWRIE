@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinel Watcher SOC</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #0b1220;
+            --bg-2: #0f1726;
+            --panel: #131d2b;
+            --panel-2: #182334;
+            --border: #2a3648;
+            --text: #d7e1ec;
+            --muted: #8da0b3;
+            --blue: #3b82f6;
+            --green: #22c55e;
+            --orange: #f59e0b;
+            --red: #ef4444;
+            --cyan: #38bdf8;
+            --shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+            --radius: 18px;
+        }
+
+        body {
+            background:
+                radial-gradient(circle at top left, rgba(59,130,246,0.10), transparent 25%),
+                radial-gradient(circle at top right, rgba(34,197,94,0.08), transparent 20%),
+                linear-gradient(180deg, #0b1220 0%, #0d1422 100%);
+            color: var(--text);
+            font-family: Arial, sans-serif;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            min-height: 100vh;
+            background: linear-gradient(180deg, #09101b 0%, #0b1220 100%);
+            border-right: 1px solid var(--border);
+            padding: 24px 18px;
+        }
+
+        .brand-box,
+        .side-info,
+        .filter-panel,
+        .card-custom {
+            background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+        }
+
+        .brand-box {
+            padding: 18px;
+            margin-bottom: 18px;
+        }
+
+        .brand-kicker {
+            color: #7dd3fc;
+            font-size: 0.78rem;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .brand-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            margin: 0;
+        }
+
+        .brand-sub,
+        .side-label,
+        .page-subtitle,
+        .section-note,
+        .metric-note,
+        .small-muted {
+            color: var(--muted);
+        }
+
+        .brand-sub {
+            font-size: 0.92rem;
+            margin-top: 10px;
+            line-height: 1.45;
+        }
+
+        .side-info {
+            padding: 14px 16px;
+            margin-bottom: 12px;
+        }
+
+        .side-label {
+            font-size: 0.74rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+
+        .side-value {
+            font-weight: 600;
+        }
+
+        .nav-stack {
+            display: grid;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .nav-link-soc {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: var(--text);
+            padding: 12px 14px;
+            border-radius: 14px;
+            border: 1px solid rgba(255,255,255,0.04);
+            background: rgba(255,255,255,0.02);
+            font-weight: 600;
+            font-size: 0.92rem;
+        }
+
+        .nav-link-soc i {
+            width: 18px;
+            text-align: center;
+            color: #9fc9ff;
+        }
+
+        .nav-link-soc:hover,
+        .nav-link-soc.active {
+            color: #eef6ff;
+            background: rgba(59,130,246,0.14);
+            border-color: rgba(59,130,246,0.28);
+        }
+
+        .top-hero {
+            background: linear-gradient(135deg, rgba(59,130,246,0.12), rgba(139,92,246,0.08));
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: var(--radius);
+            padding: 22px 24px;
+            margin-bottom: 22px;
+            box-shadow: var(--shadow);
+        }
+
+        .page-title {
+            font-size: 2rem;
+            font-weight: 800;
+            margin-bottom: 6px;
+        }
+
+        .hero-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+        }
+
+        .breadcrumb-soc {
+            margin: 0 0 10px;
+            color: var(--muted);
+            font-size: 0.86rem;
+        }
+
+        .hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+
+        .hero-action {
+            text-decoration: none;
+            color: #e8f2ff;
+            padding: 9px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.08);
+            background: rgba(255,255,255,0.04);
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+
+        .hero-action:hover {
+            background: rgba(59,130,246,0.18);
+            color: #ffffff;
+        }
+
+        .refresh-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            border-radius: 999px;
+            background: rgba(56,189,248,0.10);
+            border: 1px solid rgba(56,189,248,0.22);
+            color: #b7eaff;
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+
+        .hero-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .hero-tag,
+        .status-pill,
+        .attack-type-badge,
+        .owasp-badge,
+        .source-badge,
+        .profile-badge {
+            display: inline-block;
+            border-radius: 999px;
+            font-weight: 700;
+        }
+
+        .hero-tag {
+            padding: 8px 12px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.06);
+            font-size: 0.82rem;
+        }
+
+        .status-pill {
+            padding: 6px 12px;
+            background: rgba(34,197,94,0.12);
+            color: #7ef0b2;
+            border: 1px solid rgba(34,197,94,0.22);
+        }
+
+        .filter-panel,
+        .card-custom {
+            padding: 18px;
+        }
+
+        .card-custom {
+            height: 100%;
+        }
+
+        .metric-card {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card::after {
+            content: "";
+            position: absolute;
+            right: -24px;
+            bottom: -24px;
+            width: 90px;
+            height: 90px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.04);
+        }
+
+        .metric-label {
+            color: var(--muted);
+            font-size: 0.78rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 800;
+        }
+
+        .metric-note {
+            font-size: 0.88rem;
+            margin-top: 8px;
+        }
+
+        .metric-total .metric-value { color: #e5eef8; }
+        .metric-critical .metric-value { color: #ff7b89; }
+        .metric-high .metric-value { color: #ffbf66; }
+        .metric-unique .metric-value { color: #7cc4ff; }
+
+        .section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            margin-bottom: 15px;
+        }
+
+        .section-note {
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+
+        .filter-panel select {
+            background-color: #161f2b;
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            min-height: 46px;
+        }
+
+        .chart-wrap {
+            position: relative;
+            height: 320px;
+            min-height: 320px;
+            width: 100%;
+        }
+
+        .table-responsive {
+            max-height: 480px;
+            overflow-y: auto;
+            border-radius: 14px;
+        }
+
+        .table-dark {
+            --bs-table-bg: transparent;
+            --bs-table-border-color: #263243;
+            --bs-table-hover-bg: rgba(255,255,255,0.03);
+            --bs-table-hover-color: var(--text);
+        }
+
+        code {
+            color: #7cc4ff;
+            background: rgba(255,255,255,0.04);
+            padding: 4px 8px;
+            border-radius: 8px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .attack-type-badge {
+            background-color: #212c3a;
+            color: var(--text);
+            border: 1px solid #314155;
+            padding: 5px 9px;
+            font-size: 0.82rem;
+        }
+
+        .owasp-badge {
+            background-color: rgba(14,165,233,0.14);
+            color: #9ddfff;
+            border: 1px solid rgba(14,165,233,0.24);
+            padding: 5px 9px;
+            font-size: 0.8rem;
+        }
+
+        .source-badge {
+            padding: 5px 10px;
+            font-size: 0.78rem;
+            letter-spacing: 0.04em;
+        }
+
+        .source-ssh {
+            background-color: rgba(59,130,246,0.16);
+            color: #8cc4ff;
+            border: 1px solid rgba(59,130,246,0.24);
+        }
+
+        .source-web {
+            background-color: rgba(34,197,94,0.16);
+            color: #90efb6;
+            border: 1px solid rgba(34,197,94,0.24);
+        }
+
+        .profile-badge {
+            padding: 5px 9px;
+            background: rgba(139,92,246,0.14);
+            color: #d6bcff;
+            border: 1px solid rgba(139,92,246,0.24);
+            font-size: 0.8rem;
+        }
+
+        .badge-critical {
+            background-color: rgba(239,68,68,0.18);
+            color: #ffb0b0;
+            border: 1px solid rgba(239,68,68,0.24);
+        }
+
+        .badge-high {
+            background-color: rgba(245,158,11,0.18);
+            color: #ffd38a;
+            border: 1px solid rgba(245,158,11,0.24);
+        }
+
+        .badge-medium {
+            background-color: rgba(250,204,21,0.18);
+            color: #ffe894;
+            border: 1px solid rgba(250,204,21,0.24);
+        }
+
+        .badge-low {
+            background-color: rgba(34,197,94,0.18);
+            color: #9ef0be;
+            border: 1px solid rgba(34,197,94,0.24);
+        }
+
+        @media (max-width: 991px) {
+            .sidebar { min-height: auto; }
+            .page-title { font-size: 1.6rem; }
+            .chart-wrap { height: 280px; min-height: 280px; }
+            .hero-meta { flex-direction: column; }
+            .hero-actions { justify-content: flex-start; }
+        }
+    </style>
+    {% block head_extra %}{% endblock %}
+</head>
+<body>
+{% set refresh_seconds = 'off' if page == 'live_monitor' else request.args.get('refresh', '30') %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-lg-2 sidebar">
+            <div class="brand-box">
+                <div class="brand-kicker">Sentinel Watcher</div>
+                <h3 class="brand-title">SOC Console</h3>
+                <div class="brand-sub">Multi-panel analysis for your SSH and web honeypot telemetry.</div>
+            </div>
+
+            <div class="side-info">
+                <div class="side-label">Status</div>
+                <div class="side-value"><span class="status-pill">{{ stats.status }}</span></div>
+            </div>
+
+            <div class="side-info">
+                <div class="side-label">Environment</div>
+                <div class="side-value">Multi-Layer Honeypot SOC</div>
+            </div>
+
+            <div class="side-info">
+                <div class="side-label">Refresh</div>
+                <div class="side-value small-muted">
+                    {% if refresh_seconds == 'off' %}
+                    Auto-refresh disabled
+                    {% else %}
+                    Auto-refresh every {{ refresh_seconds }}s
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="nav-stack">
+                <a href="{{ url_for('overview', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'overview' %}active{% endif %}"><i class="fa-solid fa-gauge-high"></i><span>Overview</span></a>
+                <a href="{{ url_for('live_monitor', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'live_monitor' %}active{% endif %}"><i class="fa-solid fa-wave-square"></i><span>Live Monitor</span></a>
+                <a href="{{ url_for('analytics', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'analytics' %}active{% endif %}"><i class="fa-solid fa-chart-pie"></i><span>Attack Analytics</span></a>
+                <a href="{{ url_for('attack_path') }}" class="nav-link-soc {% if page == 'attack_path' %}active{% endif %}"><i class="fa-solid fa-route"></i><span>Attack Path</span></a>
+                <a href="{{ url_for('threat_intel', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'threat_intel' %}active{% endif %}"><i class="fa-solid fa-shield-halved"></i><span>Threat Intel</span></a>
+                <a href="{{ url_for('geo_view', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'geo' %}active{% endif %}"><i class="fa-solid fa-earth-asia"></i><span>Geo View</span></a>
+                <a href="{{ url_for('reports_center') }}" class="nav-link-soc {% if page == 'reports' %}active{% endif %}" data-panel-target="report-panel"><i class="fa-solid fa-file-shield"></i><span>Reports</span></a>
+                <a href="{{ url_for('auth_abuse', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'auth' %}active{% endif %}"><i class="fa-solid fa-key"></i><span>Auth Abuse</span></a>
+                <a href="{{ url_for('malware_uploads', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'malware' %}active{% endif %}"><i class="fa-solid fa-bug"></i><span>Malware & Uploads</span></a>
+                <a href="{{ url_for('sessions', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'sessions' %}active{% endif %}"><i class="fa-solid fa-diagram-project"></i><span>Session Correlation</span></a>
+            </div>
+        </div>
+
+        <div class="col-lg-10 p-4">
+            <div class="top-hero">
+                <div class="hero-meta">
+                    <div>
+                        <div class="breadcrumb-soc">SOC Console / {{ page_title }}</div>
+                        <div class="page-title">{{ page_title }}</div>
+                    </div>
+                </div>
+            </div>
+
+            {% if page not in ['live_monitor', 'reports'] %}
+            <form class="filter-panel mb-4" method="GET">
+                <input type="hidden" name="active_feed" id="active_feed" value="{{ request.args.get('active_feed', '') }}">
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label">Time Range</label>
+                        <select class="form-select" name="time_range">
+                            <option value="1h" {% if filters.time_range == '1h' %}selected{% endif %}>Last 1 Hour</option>
+                            <option value="24h" {% if filters.time_range == '24h' %}selected{% endif %}>Last 24 Hours</option>
+                            <option value="7d" {% if filters.time_range == '7d' %}selected{% endif %}>Last 7 Days</option>
+                            <option value="30d" {% if filters.time_range == '30d' %}selected{% endif %}>Last 30 Days</option>
+                            <option value="90d" {% if filters.time_range == '90d' %}selected{% endif %}>Last 90 Days</option>
+                        </select>
+                        <div class="small-muted mt-2">
+                            {{ filters.time_range }} | {{ filters.source_filter }} | {{ filters.attack_type_filter }} | {{ filters.risk_filter }}
+                        </div>
+                        <div class="small-muted mt-1">
+                            <span class="refresh-indicator" id="refresh-indicator" data-refresh-seconds="{{ refresh_seconds }}">
+                                <i class="fa-solid fa-arrows-rotate"></i>
+                                <span id="refresh-indicator-text">
+                                    {% if refresh_seconds == 'off' %}
+                                    Auto-refresh paused
+                                    {% else %}
+                                    Refreshing in {{ refresh_seconds }}s
+                                    {% endif %}
+                                </span>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Source</label>
+                        <select class="form-select" name="source">
+                            <option value="ALL" {% if filters.source_filter == 'ALL' %}selected{% endif %}>All</option>
+                            <option value="SSH" {% if filters.source_filter == 'SSH' %}selected{% endif %}>SSH</option>
+                            <option value="WEB" {% if filters.source_filter == 'WEB' %}selected{% endif %}>WEB</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Attack Type</label>
+                        <select class="form-select" name="attack_type">
+                            <option value="ALL" {% if filters.attack_type_filter == 'ALL' %}selected{% endif %}>All</option>
+                            <option value="Cross-Site Scripting" {% if filters.attack_type_filter == 'Cross-Site Scripting' %}selected{% endif %}>Cross-Site Scripting</option>
+                            <option value="SQL Injection" {% if filters.attack_type_filter == 'SQL Injection' %}selected{% endif %}>SQL Injection</option>
+                            <option value="Path Traversal" {% if filters.attack_type_filter == 'Path Traversal' %}selected{% endif %}>Path Traversal</option>
+                            <option value="Malicious File Upload" {% if filters.attack_type_filter == 'Malicious File Upload' %}selected{% endif %}>Malicious File Upload</option>
+                            <option value="Brute Force" {% if filters.attack_type_filter == 'Brute Force' %}selected{% endif %}>Brute Force</option>
+                            <option value="Credential Stuffing" {% if filters.attack_type_filter == 'Credential Stuffing' %}selected{% endif %}>Credential Stuffing</option>
+                            <option value="Unauthorized Login" {% if filters.attack_type_filter == 'Unauthorized Login' %}selected{% endif %}>Unauthorized Login</option>
+                            <option value="Scanner Probe" {% if filters.attack_type_filter == 'Scanner Probe' %}selected{% endif %}>Scanner Probe</option>
+                            <option value="Payload Execution" {% if filters.attack_type_filter == 'Payload Execution' %}selected{% endif %}>Payload Execution</option>
+                            <option value="Credential Access" {% if filters.attack_type_filter == 'Credential Access' %}selected{% endif %}>Credential Access</option>
+                            <option value="Reconnaissance" {% if filters.attack_type_filter == 'Reconnaissance' %}selected{% endif %}>Reconnaissance</option>
+                            <option value="Malicious Command Execution" {% if filters.attack_type_filter == 'Malicious Command Execution' %}selected{% endif %}>Malicious Command Execution</option>
+                            <option value="Command Execution" {% if filters.attack_type_filter == 'Command Execution' %}selected{% endif %}>Command Execution</option>
+                            <option value="Other" {% if filters.attack_type_filter == 'Other' %}selected{% endif %}>Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Risk Level</label>
+                        <select class="form-select" name="risk">
+                            <option value="ALL" {% if filters.risk_filter == 'ALL' %}selected{% endif %}>All</option>
+                            <option value="CRITICAL" {% if filters.risk_filter == 'CRITICAL' %}selected{% endif %}>CRITICAL</option>
+                            <option value="HIGH" {% if filters.risk_filter == 'HIGH' %}selected{% endif %}>HIGH</option>
+                            <option value="MEDIUM" {% if filters.risk_filter == 'MEDIUM' %}selected{% endif %}>MEDIUM</option>
+                            <option value="LOW" {% if filters.risk_filter == 'LOW' %}selected{% endif %}>LOW</option>
+                        </select>
+                    </div>
+                    <div class="col-md-1">
+                        <label class="form-label">Refresh</label>
+                        <select class="form-select" name="refresh">
+                            <option value="off" {% if refresh_seconds == 'off' %}selected{% endif %}>Off</option>
+                            <option value="5" {% if refresh_seconds == '5' %}selected{% endif %}>5 Seconds</option>
+                            <option value="30" {% if refresh_seconds == '30' %}selected{% endif %}>30 Seconds</option>
+                            <option value="60" {% if refresh_seconds == '60' %}selected{% endif %}>1 Minute</option>
+                            <option value="300" {% if refresh_seconds == '300' %}selected{% endif %}>5 Minutes</option>
+                        </select>
+                    </div>
+                    <div class="col-12 d-flex justify-content-end">
+                        <button class="btn btn-primary px-4">Apply</button>
+                    </div>
+                </div>
+            </form>
+
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </div>
+    </div>
+</div>
+<script>
+(() => {
+    const indicator = document.getElementById("refresh-indicator");
+    const indicatorText = document.getElementById("refresh-indicator-text");
+    if (!indicator || !indicatorText) {
+        return;
+    }
+
+    const refreshValue = indicator.dataset.refreshSeconds || "30";
+    if (refreshValue === "off") {
+        indicatorText.textContent = "Auto-refresh paused";
+        return;
+    }
+
+    const refreshSeconds = Number.parseInt(refreshValue, 10);
+    if (!Number.isFinite(refreshSeconds) || refreshSeconds <= 0) {
+        indicatorText.textContent = "Auto-refresh unavailable";
+        return;
+    }
+
+    let remainingSeconds = refreshSeconds;
+    let countdownId = null;
+
+    const updateLabel = () => {
+        indicatorText.textContent = `Refreshing in ${remainingSeconds}s`;
+    };
+
+    const restartCountdown = () => {
+        if (countdownId) {
+            window.clearInterval(countdownId);
+        }
+        remainingSeconds = refreshSeconds;
+        updateLabel();
+        countdownId = window.setInterval(() => {
+            if (document.hidden) {
+                return;
+            }
+            remainingSeconds -= 1;
+            if (remainingSeconds <= 0) {
+                window.location.reload();
+                return;
+            }
+            updateLabel();
+        }, 1000);
+    };
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+            indicatorText.textContent = "Auto-refresh paused in background tab";
+            return;
+        }
+        restartCountdown();
+    });
+
+    restartCountdown();
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

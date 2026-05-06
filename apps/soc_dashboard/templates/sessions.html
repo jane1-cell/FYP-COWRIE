@@ -1,0 +1,107 @@
+{% extends "base_soc.html" %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card-custom metric-card metric-total">
+            <div class="metric-label">Correlated Sessions</div>
+            <div class="metric-value">{{ stats.session_total }}</div>
+            <div class="metric-note">Unique web honeypot sessions identified in the selected window.</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-custom metric-card metric-critical">
+            <div class="metric-label">Critical Sessions</div>
+            <div class="metric-value">{{ stats.critical_sessions }}</div>
+            <div class="metric-note">Sessions containing at least one critical-severity step.</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-custom metric-card metric-high">
+            <div class="metric-label">Longest Session</div>
+            <div class="metric-value">{{ stats.longest_session }}</div>
+            <div class="metric-note">Highest number of recorded actions in one chain.</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-12">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Session Activity Timeline</span>
+                <span class="section-note">When grouped session actions occurred</span>
+            </div>
+            <div class="chart-wrap"><canvas id="sessionTimelineChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% for session in sessions %}
+    <div class="col-lg-6">
+        <div class="card-custom">
+            <div class="section-title">
+                <span><code>{{ session.session_id }}</code></span>
+                <span class="profile-badge">{{ session.highest_level }}</span>
+            </div>
+            <div class="small-muted mb-2">IP: {{ session.src_ip }} | Events: {{ session.event_count }} | Duration: {{ session.duration or 'N/A' }}</div>
+            <div class="mb-2"><span class="attack-type-badge">{{ session.top_attack_type }}</span></div>
+            <div class="mb-3"><span class="owasp-badge">{{ session.owasp_top10 }}</span></div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Path</th>
+                        <th>Attack Type</th>
+                        <th>Risk</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for action in session.actions %}
+                    <tr>
+                        <td><small>{{ action.timestamp }}</small></td>
+                        <td><code>{{ action.path or action.payload[:40] }}</code></td>
+                        <td><span class="attack-type-badge">{{ action.attack_type }}</span></td>
+                        <td><span class="badge badge-{{ action.risk_level|lower }}">{{ action.risk_level }}</span></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="session-charts" type="application/json">{{ charts|tojson }}</script>
+<script>
+    const sessionCharts = JSON.parse(document.getElementById('session-charts').textContent);
+    new Chart(document.getElementById('sessionTimelineChart'), {
+        type: 'line',
+        data: {
+            labels: sessionCharts.session_timeline_labels || [],
+            datasets: [{
+                label: 'Session Actions',
+                data: sessionCharts.session_timeline_values || [],
+                borderColor: '#8b5cf6',
+                backgroundColor: 'rgba(139,92,246,0.18)',
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#c9d1d9' } } },
+            scales: {
+                x: { ticks: { color: '#c9d1d9' } },
+                y: { ticks: { color: '#c9d1d9' }, beginAtZero: true }
+            }
+        }
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,371 @@
+{% extends "base_soc.html" %}
+
+{% block content %}
+<style>
+    .storyline-card {
+        position: relative;
+        overflow: hidden;
+    }
+
+    .storyline-card::after {
+        content: "";
+        position: absolute;
+        inset: auto -60px -60px auto;
+        width: 180px;
+        height: 180px;
+        border-radius: 999px;
+        background: rgba(59, 130, 246, 0.08);
+    }
+
+    .storyline-summary {
+        font-size: 1rem;
+        line-height: 1.65;
+        color: #dfe8f5;
+        max-width: 65ch;
+    }
+
+    .storyline-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 16px 0 18px;
+    }
+
+    .storyline-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.04);
+        border: 1px solid rgba(255,255,255,0.07);
+        color: var(--text);
+        font-size: 0.84rem;
+        font-weight: 700;
+    }
+
+    .storyline-path {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 18px;
+    }
+
+    .stage-pill {
+        padding: 8px 12px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    .stage-recon {
+        background: rgba(56,189,248,0.14);
+        border: 1px solid rgba(56,189,248,0.24);
+        color: #8ce3ff;
+    }
+
+    .stage-intrusion {
+        background: rgba(245,158,11,0.14);
+        border: 1px solid rgba(245,158,11,0.24);
+        color: #ffd58b;
+    }
+
+    .stage-payload {
+        background: rgba(239,68,68,0.14);
+        border: 1px solid rgba(239,68,68,0.24);
+        color: #ffb0b0;
+    }
+
+    .stage-actions {
+        background: rgba(34,197,94,0.14);
+        border: 1px solid rgba(34,197,94,0.24);
+        color: #9ef0be;
+    }
+
+    .timeline-stack {
+        display: grid;
+        gap: 14px;
+    }
+
+    .timeline-item {
+        position: relative;
+        padding: 16px 16px 16px 22px;
+        border-radius: 16px;
+        background: rgba(255,255,255,0.02);
+        border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .timeline-item::before {
+        content: "";
+        position: absolute;
+        left: 10px;
+        top: 16px;
+        bottom: 16px;
+        width: 3px;
+        border-radius: 999px;
+        background: linear-gradient(180deg, rgba(59,130,246,0.9), rgba(34,197,94,0.8));
+    }
+
+    .timeline-topline {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+    }
+
+    .campaign-row-active {
+        background: rgba(59,130,246,0.10);
+    }
+</style>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-total">
+            <div class="metric-label">Correlated Campaigns</div>
+            <div class="metric-value">{{ correlation_stats.campaigns }}</div>
+            <div class="metric-note">Attacker IPs converted into grouped storylines.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-critical">
+            <div class="metric-label">Full Attack Chains</div>
+            <div class="metric-value">{{ correlation_stats.full_chains }}</div>
+            <div class="metric-note">Recon, intrusion, and payload stages all observed.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-high">
+            <div class="metric-label">Cross-Channel Actors</div>
+            <div class="metric-value">{{ correlation_stats.cross_channel }}</div>
+            <div class="metric-note">Storylines touching more than one honeypot source.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-unique">
+            <div class="metric-label">Payload Deployments</div>
+            <div class="metric-value">{{ correlation_stats.payload_activity }}</div>
+            <div class="metric-note">Campaigns that reached delivery or execution behavior.</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="card-custom storyline-card">
+            <div class="section-title">
+                <span>Featured Attacker Storyline</span>
+                <span class="section-note">Context-rich campaign narrative</span>
+            </div>
+            {% if featured_storyline %}
+            <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
+                <div>
+                    <h3 class="mb-2">{{ featured_storyline.src_ip }}</h3>
+                    <div class="storyline-summary">{{ featured_storyline.summary }}</div>
+                </div>
+                <div class="profile-badge">{{ featured_storyline.highest_level }}</div>
+            </div>
+            <div class="storyline-meta">
+                <span class="storyline-chip"><i class="fa-solid fa-diagram-project"></i>{{ featured_storyline.chain_label }}</span>
+                <span class="storyline-chip"><i class="fa-solid fa-link"></i>{{ featured_storyline.stage_path }}</span>
+                <span class="storyline-chip"><i class="fa-solid fa-wave-square"></i>{{ featured_storyline.event_count }} events</span>
+                <span class="storyline-chip"><i class="fa-solid fa-server"></i>{{ featured_storyline.sources|join(' + ') }}</span>
+                <span class="storyline-chip"><i class="fa-solid fa-cookie-bite"></i>{{ featured_storyline.session_count }} web sessions</span>
+                <span class="storyline-chip"><i class="fa-solid fa-gauge-high"></i>Correlation {{ featured_storyline.chain_score }}/100</span>
+            </div>
+            <div class="storyline-path">
+                {% for stage in featured_storyline.stage_path.split(' -> ') %}
+                <span class="stage-pill {% if stage == 'Recon' %}stage-recon{% elif stage == 'Intrusion' %}stage-intrusion{% elif stage == 'Payload' %}stage-payload{% elif stage == 'Actions on Objective' %}stage-actions{% else %}profile-badge{% endif %}">
+                    {{ stage }}
+                </span>
+                {% endfor %}
+            </div>
+            <div class="small-muted">
+                First Seen: {{ featured_storyline.first_seen or 'N/A' }} |
+                Last Seen: {{ featured_storyline.last_seen or 'N/A' }} |
+                Duration: {{ featured_storyline.duration }}
+            </div>
+            {% else %}
+            <div class="small-muted">No correlated attacker storylines were available for the active filter set.</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Stage Coverage</span>
+                <span class="section-note">How far campaigns progressed</span>
+            </div>
+            <div class="chart-wrap"><canvas id="correlationStageChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Attack Chain Timeline</span>
+                <span class="section-note">Per-attacker event progression</span>
+            </div>
+            {% if featured_storyline and featured_storyline.timeline_events %}
+            <div class="timeline-stack">
+                {% for event in featured_storyline.timeline_events %}
+                <div class="timeline-item">
+                    <div class="timeline-topline">
+                        <div>
+                            <span class="storyline-chip">{{ event.step }}</span>
+                            <span class="attack-type-badge">{{ event.attack_type }}</span>
+                            <span class="source-badge {% if event.source == 'SSH' %}source-ssh{% else %}source-web{% endif %}">{{ event.source }}</span>
+                            <span class="badge badge-{{ event.level|lower }}">{{ event.level }}</span>
+                        </div>
+                        <small class="small-muted">{{ event.timestamp }}</small>
+                    </div>
+                    <div class="mb-1">{{ event.summary }}</div>
+                    <div class="small-muted">{{ event.stage_description }}</div>
+                    {% if event.session_id %}
+                    <div class="small-muted mt-2">Session: <code>{{ event.session_id }}</code></div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="small-muted">No timeline events are available for the selected attacker.</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Campaign Queue</span>
+                <span class="section-note">Click an IP to pivot the storyline</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>IP</th>
+                        <th>Chain</th>
+                        <th>Events</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for storyline in attack_storylines %}
+                    <tr class="{% if featured_storyline and storyline.src_ip == featured_storyline.src_ip %}campaign-row-active{% endif %}">
+                        <td>
+                            <a class="text-decoration-none text-info" href="{{ url_for('attackers', time_range=filters.time_range, source=filters.source_filter, attack_type=filters.attack_type_filter, risk=filters.risk_filter, refresh=request.args.get('refresh', '30'), focus_ip=storyline.src_ip) }}">
+                                {{ storyline.src_ip }}
+                            </a>
+                        </td>
+                        <td>
+                            <div><span class="attack-type-badge">{{ storyline.chain_label }}</span></div>
+                            <small class="small-muted">{{ storyline.stage_path }}</small>
+                        </td>
+                        <td>{{ storyline.event_count }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Attacker Profile Table</span>
+                <span class="section-note">Traditional ranking with SIEM context preserved</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>IP</th>
+                        <th>Events</th>
+                        <th>Sources</th>
+                        <th>Top Attack</th>
+                        <th>Dominant OWASP</th>
+                        <th>Avg Score</th>
+                        <th>Last Seen</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for attacker in attacker_profiles %}
+                    <tr>
+                        <td>{{ attacker.src_ip }}</td>
+                        <td>{{ attacker.event_count }}</td>
+                        <td>{{ attacker.sources }}</td>
+                        <td><span class="attack-type-badge">{{ attacker.top_attack_type }}</span></td>
+                        <td><span class="owasp-badge">{{ attacker.dominant_owasp }}</span></td>
+                        <td>{{ attacker.avg_score }}</td>
+                        <td><small>{{ attacker.last_seen }}</small></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Cross-Channel Attackers</span>
+                <span class="section-note">Seen in more than one source</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>IP</th>
+                        <th>Sources</th>
+                        <th>Events</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for attacker in cross_channel_attackers %}
+                    <tr>
+                        <td>{{ attacker.src_ip }}</td>
+                        <td>{{ attacker.sources }}</td>
+                        <td>{{ attacker.event_count }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="attackers-charts" type="application/json">{{ charts|tojson }}</script>
+<script>
+    const attackerCharts = JSON.parse(document.getElementById('attackers-charts').textContent);
+
+    new Chart(document.getElementById('correlationStageChart'), {
+        type: 'bar',
+        data: {
+            labels: attackerCharts.correlation_stage_labels || [],
+            datasets: [{
+                label: 'Campaigns',
+                data: attackerCharts.correlation_stage_values || [],
+                backgroundColor: ['#38bdf8', '#f59e0b', '#ef4444', '#22c55e'],
+                borderRadius: 10
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#c9d1d9' } } },
+            scales: {
+                x: { ticks: { color: '#c9d1d9' } },
+                y: { ticks: { color: '#c9d1d9' }, beginAtZero: true }
+            }
+        }
+    });
+</script>
+{% endblock %}

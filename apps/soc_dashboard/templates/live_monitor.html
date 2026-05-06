@@ -1,0 +1,1425 @@
+{% extends "base_soc.html" %}
+
+{% block content %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<style>
+    .live-monitor-shell {
+        position: relative;
+    }
+
+    .live-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+
+    .noise-toggle {
+        display: inline-flex;
+        gap: 6px;
+        padding: 6px;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.04);
+        border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .noise-toggle button,
+    .toolbar-button,
+    .storyline-button,
+    .drawer-close {
+        border: 0;
+        color: #d7e1ec;
+        background: transparent;
+    }
+
+    .noise-toggle button {
+        border-radius: 999px;
+        padding: 8px 14px;
+        font-weight: 800;
+    }
+
+    .noise-toggle button.active {
+        background: rgba(56,189,248,0.18);
+        color: #ffffff;
+        box-shadow: inset 0 0 0 1px rgba(56,189,248,0.3);
+    }
+
+    .toolbar-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 38px;
+        padding: 8px 13px;
+        border-radius: 8px;
+        border: 1px solid rgba(148,163,184,0.28);
+        background: rgba(15,23,42,0.62);
+        font-weight: 800;
+    }
+
+    .toolbar-button:hover,
+    .storyline-button:hover,
+    .drawer-close:hover {
+        color: #ffffff;
+        border-color: rgba(56,189,248,0.5);
+    }
+
+    .live-status-line {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        color: #8da0b3;
+        font-size: 0.88rem;
+    }
+
+    .pulse-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: #22c55e;
+        box-shadow: 0 0 0 0 rgba(34,197,94,0.55);
+        animation: livePulse 1.6s infinite;
+    }
+
+    .forensic-filter-bar {
+        display: grid;
+        grid-template-columns: minmax(220px, 1.3fr) minmax(140px, 0.7fr) repeat(2, minmax(210px, 0.95fr)) minmax(110px, 0.5fr) auto;
+        gap: 10px;
+        align-items: end;
+        margin-bottom: 16px;
+        padding: 12px;
+        border: 1px solid rgba(148,163,184,0.18);
+        border-radius: 8px;
+        background: rgba(15,23,42,0.46);
+    }
+
+    .forensic-field label {
+        display: block;
+        margin-bottom: 5px;
+        color: #8da0b3;
+        font-size: 0.76rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .forensic-field input,
+    .forensic-field select {
+        width: 100%;
+        min-height: 38px;
+        border-radius: 8px;
+        border: 1px solid rgba(148,163,184,0.28);
+        background: rgba(2,6,23,0.66);
+        color: #d7e1ec;
+        padding: 8px 10px;
+    }
+
+    .forensic-field input[readonly] {
+        cursor: pointer;
+    }
+
+    .date-time-group {
+        display: grid;
+        grid-template-columns: minmax(110px, 1fr) 62px 62px;
+        gap: 6px;
+    }
+
+    .flatpickr-calendar {
+        background: #0f172a;
+        border: 1px solid rgba(148,163,184,0.28);
+        box-shadow: 0 18px 44px rgba(0,0,0,0.42);
+    }
+
+    .flatpickr-calendar,
+    .flatpickr-months .flatpickr-month,
+    .flatpickr-current-month .flatpickr-monthDropdown-months,
+    .flatpickr-current-month input.cur-year,
+    .flatpickr-weekdays,
+    span.flatpickr-weekday {
+        color: #d7e1ec;
+        background: #0f172a;
+    }
+
+    .flatpickr-day {
+        color: #d7e1ec;
+    }
+
+    .flatpickr-day:hover,
+    .flatpickr-day:focus {
+        background: rgba(56,189,248,0.18);
+        border-color: rgba(56,189,248,0.35);
+    }
+
+    .flatpickr-day.selected,
+    .flatpickr-day.startRange,
+    .flatpickr-day.endRange {
+        background: #38bdf8;
+        border-color: #38bdf8;
+        color: #07111f;
+    }
+
+    .forensic-actions,
+    .pagination-strip {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+
+    .pagination-strip {
+        justify-content: space-between;
+        margin-top: 14px;
+        color: #8da0b3;
+        font-size: 0.88rem;
+    }
+
+    .toolbar-button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .live-feed-card .table-responsive {
+        max-height: 760px;
+        overflow-y: auto;
+    }
+
+    .live-table {
+        table-layout: fixed;
+        margin-bottom: 0;
+    }
+
+    .live-table th,
+    .live-table td {
+        vertical-align: middle;
+    }
+
+    .live-table th:nth-child(1) { width: 145px; }
+    .live-table th:nth-child(2) { width: 142px; }
+    .live-table th:nth-child(3) { width: 86px; }
+    .live-table th:nth-child(4) { width: 104px; }
+    .live-table th:nth-child(6) { width: 112px; }
+    .live-table th:nth-child(7) { width: 104px; }
+    .live-table th:nth-child(8) { width: 92px; }
+    .live-table th:nth-child(9) { width: 92px; }
+
+    .event-row {
+        cursor: pointer;
+        transition: background 160ms ease, opacity 160ms ease, transform 160ms ease;
+    }
+
+    .event-row.threat-row {
+        background: linear-gradient(90deg, rgba(239,68,68,0.16), rgba(239,68,68,0.04) 48%, transparent);
+        box-shadow: inset 3px 0 0 rgba(239,68,68,0.75);
+        font-weight: 800;
+    }
+
+    .event-row.traffic-row {
+        background: rgba(148,163,184,0.04);
+        color: rgba(215,225,236,0.72);
+        opacity: 0.68;
+    }
+
+    .event-row:hover {
+        opacity: 1;
+        transform: translateX(2px);
+        box-shadow: inset 3px 0 0 rgba(56,189,248,0.85);
+    }
+
+    .event-row.is-new {
+        animation: fadeInEvent 900ms ease-out;
+    }
+
+    .payload-cell {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .payload-cell code,
+    .drawer-evidence code,
+    .timeline-payload code {
+        color: #dbeafe;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .stage-badge,
+    .hit-badge,
+    .storyline-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 28px;
+        border-radius: 999px;
+        padding: 5px 9px;
+        font-size: 0.76rem;
+        font-weight: 900;
+    }
+
+    .stage-recon { background: rgba(56,189,248,0.14); color: #9be4ff; border: 1px solid rgba(56,189,248,0.22); }
+    .stage-intrusion { background: rgba(245,158,11,0.16); color: #ffd38a; border: 1px solid rgba(245,158,11,0.26); }
+    .stage-lateral { background: rgba(168,85,247,0.16); color: #d8b4fe; border: 1px solid rgba(168,85,247,0.26); }
+    .stage-actions { background: rgba(239,68,68,0.18); color: #ffb0b0; border: 1px solid rgba(239,68,68,0.28); }
+
+    .hit-badge {
+        background: rgba(248,113,113,0.16);
+        color: #fecaca;
+        border: 1px solid rgba(248,113,113,0.28);
+        white-space: nowrap;
+    }
+
+    .storyline-button {
+        border: 1px solid rgba(56,189,248,0.28);
+        background: rgba(56,189,248,0.1);
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .drawer-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1040;
+        background: rgba(2,6,23,0.58);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 180ms ease;
+    }
+
+    .drawer-backdrop.open {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .event-drawer {
+        position: fixed;
+        top: 0;
+        right: 0;
+        z-index: 1050;
+        width: min(520px, 100vw);
+        height: 100vh;
+        padding: 22px;
+        overflow-y: auto;
+        background: linear-gradient(180deg, #111827 0%, #172033 100%);
+        border-left: 1px solid rgba(255,255,255,0.08);
+        box-shadow: -24px 0 70px rgba(0,0,0,0.42);
+        transform: translateX(104%);
+        transition: transform 220ms ease;
+    }
+
+    .event-drawer.open {
+        transform: translateX(0);
+    }
+
+    .drawer-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        margin-bottom: 18px;
+    }
+
+    .drawer-title {
+        font-size: 1.15rem;
+        font-weight: 900;
+        color: #ffffff;
+    }
+
+    .drawer-close {
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        border: 1px solid rgba(148,163,184,0.28);
+    }
+
+    .drawer-section {
+        padding: 14px;
+        border-radius: 8px;
+        border: 1px solid rgba(255,255,255,0.07);
+        background: rgba(255,255,255,0.035);
+        margin-bottom: 14px;
+    }
+
+    .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .drawer-label {
+        color: #8da0b3;
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 7px;
+    }
+
+    .reputation-line {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-weight: 800;
+    }
+
+    .flag-mark {
+        font-size: 1.65rem;
+        line-height: 1;
+    }
+
+    .timeline-list {
+        display: grid;
+        gap: 10px;
+    }
+
+    .timeline-item {
+        display: grid;
+        grid-template-columns: 118px minmax(0, 1fr);
+        gap: 10px;
+        padding-left: 12px;
+        border-left: 2px solid rgba(56,189,248,0.35);
+    }
+
+    .timeline-time {
+        color: #93a4b8;
+        font-size: 0.82rem;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 42px 20px;
+        color: #8da0b3;
+    }
+
+    @keyframes fadeInEvent {
+        from { opacity: 0; transform: translateY(-8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes livePulse {
+        0% { box-shadow: 0 0 0 0 rgba(34,197,94,0.55); }
+        70% { box-shadow: 0 0 0 9px rgba(34,197,94,0); }
+        100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
+    }
+
+    @media (max-width: 900px) {
+        .forensic-filter-bar {
+            grid-template-columns: 1fr;
+        }
+
+        .live-table {
+            min-width: 980px;
+        }
+    }
+</style>
+
+<div id="liveMonitorApp" class="live-monitor-shell" data-api-url="{{ url_for('api_live_monitor_events') }}">
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card-custom metric-card metric-total">
+                <div class="metric-label">Matched Events</div>
+                <div class="metric-value" v-text="totalRecords"></div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom metric-card metric-critical">
+                <div class="metric-label">Threat Events</div>
+                <div class="metric-value" v-text="threatCount"></div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom metric-card metric-high">
+                <div class="metric-label">Collapsed Bursts</div>
+                <div class="metric-value" v-text="burstCount"></div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card-custom metric-card metric-unique">
+                <div class="metric-label">Unique IPs</div>
+                <div class="metric-value" v-text="uniqueIpCount"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card-custom live-feed-card">
+        <div class="section-title">
+            <span>Live Monitoring Panel</span>
+        </div>
+
+        <form class="forensic-filter-bar" @submit.prevent="applyFilters">
+            <div class="forensic-field">
+                <label for="liveSearch">Forensic Search</label>
+                <input id="liveSearch" type="search" v-model.trim="filterSearch" placeholder="IP, username, command, session, event ID">
+            </div>
+            <div class="forensic-field">
+                <label for="dateMode">Date Selection</label>
+                <select id="dateMode" v-model="dateMode">
+                    <option value="7d">Last 7 Days</option>
+                    <option value="custom">Custom Range</option>
+                </select>
+            </div>
+            <div class="forensic-field">
+                <label for="startDate">Start Date</label>
+                <div class="date-time-group">
+                    <input id="startDate" ref="startDateInput" type="text" v-model="startDate" :disabled="dateMode !== 'custom'" readonly placeholder="Select date">
+                    <select id="startHour" v-model="startHour" :disabled="dateMode !== 'custom'" aria-label="Start hour">
+                        <option v-for="hour in hours" :key="'start-hour-' + hour" :value="hour" v-text="hour"></option>
+                    </select>
+                    <select id="startMinute" v-model="startMinute" :disabled="dateMode !== 'custom'" aria-label="Start minute">
+                        <option v-for="minute in minutes" :key="'start-minute-' + minute" :value="minute" v-text="minute"></option>
+                    </select>
+                </div>
+            </div>
+            <div class="forensic-field">
+                <label for="endDate">End Date</label>
+                <div class="date-time-group">
+                    <input id="endDate" ref="endDateInput" type="text" v-model="endDate" :disabled="dateMode !== 'custom'" readonly placeholder="Select date">
+                    <select id="endHour" v-model="endHour" :disabled="dateMode !== 'custom'" aria-label="End hour">
+                        <option v-for="hour in hours" :key="'end-hour-' + hour" :value="hour" v-text="hour"></option>
+                    </select>
+                    <select id="endMinute" v-model="endMinute" :disabled="dateMode !== 'custom'" aria-label="End minute">
+                        <option v-for="minute in minutes" :key="'end-minute-' + minute" :value="minute" v-text="minute"></option>
+                    </select>
+                </div>
+            </div>
+            <div class="forensic-field">
+                <label for="perPage">Rows</label>
+                <select id="perPage" v-model.number="perPage">
+                    <option :value="25">25</option>
+                    <option :value="50">50</option>
+                    <option :value="100">100</option>
+                </select>
+            </div>
+            <div class="forensic-actions">
+                <button type="submit" class="toolbar-button">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    Search
+                </button>
+                <button type="button" class="toolbar-button" @click="resetFilters">
+                    <i class="fa-solid fa-rotate-left"></i>
+                    Reset
+                </button>
+            </div>
+        </form>
+
+        <div class="live-toolbar">
+            <div class="noise-toggle" role="group" aria-label="Live monitor traffic mode">
+                <button type="button" :class="{ active: !threatsOnly }" @click="threatsOnly = false">Show All Traffic</button>
+                <button type="button" :class="{ active: threatsOnly }" @click="threatsOnly = true">Threats Only</button>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="toolbar-button" @click="exportCurrentView">
+                    <i class="fa-solid fa-file-export"></i>
+                    Export Current View to JSON
+                </button>
+                <div class="live-status-line">
+                    <span class="pulse-dot"></span>
+                    <span v-text="statusLabel"></span>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="apiError" class="alert alert-danger py-2" role="alert" v-text="apiError"></div>
+
+        <div v-if="visibleEvents.length" class="table-responsive">
+            <table class="table table-dark table-hover align-middle live-table">
+                <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>IP</th>
+                    <th>Source</th>
+                    <th>Stage</th>
+                    <th>Payload</th>
+                    <th>Attack</th>
+                    <th>Risk</th>
+                    <th>Hits</th>
+                    <th>Link</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr v-for="event in visibleEvents"
+                    :key="event.id"
+                    class="event-row"
+                    :class="rowClass(event)"
+                    @click="openDrawer(event)">
+                    <td><small v-text="event.timestamp"></small></td>
+                    <td>
+                        <div class="fw-bold" v-text="event.src_ip || 'Unknown'"></div>
+                        <small class="small-muted" v-text="event.geo || event.country || 'Unknown'"></small>
+                    </td>
+                    <td>
+                        <span v-if="event.source === 'SSH'" class="source-badge source-ssh">SSH</span>
+                        <span v-else class="source-badge source-web" v-text="event.source || 'WEB'"></span>
+                    </td>
+                    <td>
+                        <span v-if="event.stage" class="stage-badge" :class="stageClass(event.stage)" v-text="event.stage"></span>
+                    </td>
+                    <td class="payload-cell"><code v-text="event.payload || event.raw_evidence || 'No payload'"></code></td>
+                    <td><span class="attack-type-badge" v-text="event.attack_type || 'Unknown'"></span></td>
+                    <td>
+                        <span class="badge" :class="'badge-' + (event.risk_level || 'low').toLowerCase()" v-text="riskLabel(event)"></span>
+                    </td>
+                    <td>
+                        <span v-if="event.hit_count > 1" class="hit-badge" v-text="'[' + event.hit_count + ' Hits]'"></span>
+                        <span v-else class="small-muted">1</span>
+                    </td>
+                    <td>
+                        <a v-if="event.has_storyline"
+                           class="storyline-button"
+                           :href="event.storyline_url"
+                           @click.stop
+                           title="Open attacker storyline">
+                            <span aria-hidden="true">&#128279;</span>
+                            Storyline
+                        </a>
+                        <span v-else class="small-muted">-</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="pagination-strip" v-if="pagination.total">
+            <span v-text="paginationSummary"></span>
+            <div class="pagination-actions">
+                <button type="button" class="toolbar-button" :disabled="!pagination.has_prev" @click="goToPage(1)">
+                    <i class="fa-solid fa-angles-left"></i>
+                </button>
+                <button type="button" class="toolbar-button" :disabled="!pagination.has_prev" @click="goToPage(pagination.page - 1)">
+                    <i class="fa-solid fa-chevron-left"></i>
+                    Prev
+                </button>
+                <button type="button" class="toolbar-button" :disabled="!pagination.has_next" @click="goToPage(pagination.page + 1)">
+                    Next
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+                <button type="button" class="toolbar-button" :disabled="!pagination.has_next" @click="goToPage(pagination.total_pages)">
+                    <i class="fa-solid fa-angles-right"></i>
+                </button>
+            </div>
+        </div>
+        <div v-if="!visibleEvents.length" class="empty-state">
+            <div class="mb-2"><strong>No events in the current live view.</strong></div>
+            <div>Telemetry will appear here as the honeypots report activity.</div>
+        </div>
+    </div>
+
+    <div class="drawer-backdrop" :class="{ open: Boolean(selectedEvent) }" @click="closeDrawer"></div>
+    <aside class="event-drawer" :class="{ open: Boolean(selectedEvent) }" aria-live="polite">
+        <template v-if="selectedEvent">
+            <div class="drawer-header">
+                <div>
+                    <div class="drawer-label">Quick View</div>
+                    <div class="drawer-title" v-text="selectedEvent.src_ip || 'Unknown source'"></div>
+                    <div class="small-muted" v-text="selectedEvent.attack_type || 'Unknown attack'"></div>
+                </div>
+                <button type="button" class="drawer-close" @click="closeDrawer" aria-label="Close event drawer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="drawer-section">
+                <div class="drawer-label">Attacker Reputation</div>
+                <div class="reputation-line">
+                    <span class="flag-mark" v-text="countryFlag(selectedEvent.country_code)"></span>
+                    <span v-text="selectedEvent.country || selectedEvent.ti_country_name || 'Unknown country'"></span>
+                    <span class="badge badge-high" v-text="'AbuseIPDB ' + (selectedEvent.abuse_score || 0) + '/100'"></span>
+                </div>
+                <div class="small-muted mt-2" v-text="reputationDetails(selectedEvent)"></div>
+            </div>
+
+            <div class="drawer-section drawer-evidence">
+                <div class="drawer-label">Raw Evidence</div>
+                <code v-text="evidenceLine(selectedEvent)"></code>
+            </div>
+
+            <div class="drawer-section">
+                <div class="drawer-label">Event Metadata</div>
+                <div class="detail-grid">
+                    <div>
+                        <div class="small-muted">Stage</div>
+                        <strong v-text="selectedEvent.stage || ''"></strong>
+                    </div>
+                    <div>
+                        <div class="small-muted">Risk</div>
+                        <strong v-text="riskLabel(selectedEvent)"></strong>
+                    </div>
+                    <div>
+                        <div class="small-muted">Source</div>
+                        <strong v-text="selectedEvent.source"></strong>
+                    </div>
+                    <div>
+                        <div class="small-muted">Session</div>
+                        <strong v-text="selectedEvent.session_id || 'N/A'"></strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="drawer-section">
+                <div class="drawer-label">Historical Context</div>
+                <div class="timeline-list">
+                    <div v-for="item in selectedHistory" :key="item.id" class="timeline-item">
+                        <div class="timeline-time" v-text="item.timestamp"></div>
+                        <div class="timeline-payload">
+                            <strong v-text="item.attack_type || 'Unknown'"></strong>
+                            <div><code v-text="item.payload || item.raw_evidence || 'No payload'"></code></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script id="live-events-data" type="application/json">{{ live_events|tojson }}</script>
+<script id="live-pagination-data" type="application/json">{{ pagination|tojson }}</script>
+<script id="live-filters-data" type="application/json">{{ filters|tojson }}</script>
+<script id="live-stats-data" type="application/json">{{ stats|tojson }}</script>
+<script>
+(() => {
+    const BUFFER_SIZE = 500;
+    const VISIBLE_ROWS = 20;
+    const BURST_WINDOW_MS = 10000;
+    const BURST_THRESHOLD = 5;
+    const POLL_INTERVAL_MS = 3000;
+    const readJson = (id, fallback) => {
+        const element = document.getElementById(id);
+        if (!element) {
+            return fallback;
+        }
+        try {
+            return JSON.parse(element.textContent || "null") ?? fallback;
+        } catch (error) {
+            return fallback;
+        }
+    };
+    const INITIAL_EVENTS = readJson("live-events-data", []);
+    const INITIAL_PAGINATION = readJson("live-pagination-data", {});
+    const INITIAL_FILTERS = readJson("live-filters-data", {});
+    const INITIAL_STATS = readJson("live-stats-data", {});
+    const API_URL = document.getElementById("liveMonitorApp")?.dataset.apiUrl || "/api/live-monitor/events";
+
+    const parseTime = (value) => {
+        const parsed = Date.parse(value || "");
+        return Number.isFinite(parsed) ? parsed : 0;
+    };
+
+    const normalizeEvent = (event) => ({
+        ...event,
+        risk_score: Number(event.risk_score || 0),
+        abuse_score: Number(event.abuse_score || 0),
+        hit_count: Number(event.hit_count || 1),
+    });
+
+    const eventSortTime = (event) => event.sort_timestamp || event.timestamp;
+    const compareNewest = (a, b) => parseTime(eventSortTime(b)) - parseTime(eventSortTime(a));
+
+    Vue.createApp({
+        data() {
+            return {
+                eventBuffer: [],
+                threatsOnly: false,
+                selectedEvent: null,
+                newEventIds: new Set(),
+                apiError: "",
+                lastUpdated: "",
+                pollTimer: null,
+                pagination: INITIAL_PAGINATION || { page: 1, per_page: 50, total: 0, total_pages: 1, has_prev: false, has_next: false },
+                stats: INITIAL_STATS || {},
+                filterSearch: INITIAL_FILTERS.search || "",
+                dateMode: INITIAL_FILTERS.date_mode || "7d",
+                startDate: INITIAL_FILTERS.start_date || "",
+                endDate: INITIAL_FILTERS.end_date || "",
+                startHour: INITIAL_FILTERS.start_hour || "00",
+                startMinute: INITIAL_FILTERS.start_minute || "00",
+                endHour: INITIAL_FILTERS.end_hour || "23",
+                endMinute: INITIAL_FILTERS.end_minute || "59",
+                perPage: Number(INITIAL_FILTERS.per_page || 50),
+                startPicker: null,
+                endPicker: null,
+            };
+        },
+        computed: {
+            filteredEvents() {
+                if (!this.threatsOnly) {
+                    return this.eventBuffer;
+                }
+                return this.eventBuffer.filter((event) => event.is_threat && event.risk_score >= 50);
+            },
+            collapsedEvents() {
+                return this.collapseBurstEvents(this.filteredEvents);
+            },
+            visibleEvents() {
+                return this.filteredEvents;
+            },
+            totalRecords() {
+                return Number(this.pagination.total || this.stats.total || 0);
+            },
+            threatCount() {
+                return Number(this.stats.threat_total || 0);
+            },
+            burstCount() {
+                return this.collapsedEvents.filter((event) => event.hit_count > 1).length;
+            },
+            uniqueIpCount() {
+                return Number(this.stats.unique_attackers || 0);
+            },
+            statusLabel() {
+                const suffix = this.lastUpdated ? `Last updated ${this.lastUpdated}` : "Awaiting first poll";
+                return `Live telemetry active. Page ${this.pagination.page || 1}/${this.pagination.total_pages || 1}. ${suffix}`;
+            },
+            paginationSummary() {
+                const total = Number(this.pagination.total || 0);
+                if (!total) {
+                    return "No matching events";
+                }
+                const page = Number(this.pagination.page || 1);
+                const perPage = Number(this.pagination.per_page || this.perPage || 50);
+                const start = ((page - 1) * perPage) + 1;
+                const end = Math.min(total, page * perPage);
+                return `Showing ${start}-${end} of ${total} events`;
+            },
+            selectedHistory() {
+                if (!this.selectedEvent?.src_ip) {
+                    return [];
+                }
+                return this.eventBuffer
+                    .filter((event) => event.src_ip === this.selectedEvent.src_ip)
+                    .sort(compareNewest)
+                    .slice(0, 5);
+            },
+            hours() {
+                return Array.from({ length: 24 }, (_, index) => String(index).padStart(2, "0"));
+            },
+            minutes() {
+                return Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0"));
+            },
+        },
+        mounted() {
+            this.setEvents(INITIAL_EVENTS || [], false);
+            this.lastUpdated = new Date().toLocaleTimeString();
+            this.$nextTick(this.initDatePickers);
+            this.pollTimer = window.setInterval(this.fetchEvents, POLL_INTERVAL_MS);
+            this.fetchEvents();
+        },
+        beforeUnmount() {
+            if (this.pollTimer) {
+                window.clearInterval(this.pollTimer);
+            }
+            if (this.startPicker) {
+                this.startPicker.destroy();
+            }
+            if (this.endPicker) {
+                this.endPicker.destroy();
+            }
+        },
+        methods: {
+            initDatePickers() {
+                if (!window.flatpickr) {
+                    return;
+                }
+                const pickerOptions = {
+                    allowInput: false,
+                    dateFormat: "Y-m-d",
+                    disableMobile: true,
+                };
+                this.startPicker = window.flatpickr(this.$refs.startDateInput, {
+                    ...pickerOptions,
+                    defaultDate: this.startDate || null,
+                    onChange: (selectedDates, dateStr) => {
+                        this.startDate = dateStr;
+                    },
+                });
+                this.endPicker = window.flatpickr(this.$refs.endDateInput, {
+                    ...pickerOptions,
+                    defaultDate: this.endDate || null,
+                    onChange: (selectedDates, dateStr) => {
+                        this.endDate = dateStr;
+                    },
+                });
+            },
+            buildQueryParams(page = this.pagination.page || 1) {
+                const params = new URLSearchParams();
+                if (this.filterSearch) {
+                    params.set("search", this.filterSearch);
+                }
+                params.set("date_mode", this.dateMode || "7d");
+                if (this.dateMode === "custom") {
+                    if (this.startDate) {
+                        params.set("start_date", this.startDate);
+                        params.set("start_hour", this.startHour || "00");
+                        params.set("start_minute", this.startMinute || "00");
+                    }
+                    if (this.endDate) {
+                        params.set("end_date", this.endDate);
+                        params.set("end_hour", this.endHour || "23");
+                        params.set("end_minute", this.endMinute || "59");
+                    }
+                }
+                params.set("page", String(page));
+                params.set("per_page", String(this.perPage || 50));
+                return params;
+            },
+            updateBrowserUrl() {
+                const params = this.buildQueryParams(this.pagination.page || 1);
+                const nextUrl = `${window.location.pathname}?${params.toString()}`;
+                window.history.replaceState({}, "", nextUrl);
+            },
+            async fetchEvents() {
+                try {
+                    const response = await fetch(`${API_URL}?${this.buildQueryParams().toString()}`, {
+                        headers: { "Accept": "application/json" },
+                        cache: "no-store",
+                    });
+                    if (!response.ok) {
+                        throw new Error(`Live monitor API returned ${response.status}`);
+                    }
+                    const payload = await response.json();
+                    this.pagination = payload.pagination || this.pagination;
+                    this.stats = payload.stats || this.stats;
+                    this.setEvents(payload.events || [], true);
+                    this.lastUpdated = new Date().toLocaleTimeString();
+                    this.apiError = "";
+                } catch (error) {
+                    this.apiError = error.message || "Live monitor polling failed";
+                }
+            },
+            setEvents(incomingEvents, markNew) {
+                const knownIds = new Set(this.eventBuffer.map((event) => event.id));
+                const newlySeen = [];
+                const nextEvents = [];
+
+                incomingEvents.forEach((event) => {
+                    const normalized = normalizeEvent(event);
+                    if (markNew && normalized.id && !knownIds.has(normalized.id)) {
+                        newlySeen.push(normalized.id);
+                    }
+                    nextEvents.push(normalized);
+                });
+
+                this.eventBuffer = nextEvents.sort(compareNewest).slice(0, BUFFER_SIZE);
+
+                if (newlySeen.length) {
+                    const nextSet = new Set(this.newEventIds);
+                    newlySeen.forEach((id) => nextSet.add(id));
+                    this.newEventIds = nextSet;
+                    window.setTimeout(() => {
+                        const cleanupSet = new Set(this.newEventIds);
+                        newlySeen.forEach((id) => cleanupSet.delete(id));
+                        this.newEventIds = cleanupSet;
+                    }, 2200);
+                }
+            },
+            applyFilters() {
+                this.pagination = { ...this.pagination, page: 1, per_page: this.perPage };
+                this.updateBrowserUrl();
+                this.fetchEvents();
+            },
+            resetFilters() {
+                this.filterSearch = "";
+                this.dateMode = "7d";
+                this.startDate = "";
+                this.endDate = "";
+                this.startHour = "00";
+                this.startMinute = "00";
+                this.endHour = "23";
+                this.endMinute = "59";
+                if (this.startPicker) {
+                    this.startPicker.clear();
+                }
+                if (this.endPicker) {
+                    this.endPicker.clear();
+                }
+                this.perPage = 50;
+                this.pagination = { ...this.pagination, page: 1, per_page: 50 };
+                this.updateBrowserUrl();
+                this.fetchEvents();
+            },
+            goToPage(page) {
+                const totalPages = Number(this.pagination.total_pages || 1);
+                const nextPage = Math.max(1, Math.min(Number(page || 1), totalPages));
+                if (nextPage === this.pagination.page) {
+                    return;
+                }
+                this.pagination = { ...this.pagination, page: nextPage };
+                this.updateBrowserUrl();
+                this.fetchEvents();
+            },
+            collapseBurstEvents(events) {
+                const sorted = [...events].sort(compareNewest);
+                const usedIds = new Set();
+                const output = [];
+
+                sorted.forEach((event) => {
+                    if (usedIds.has(event.id)) {
+                        return;
+                    }
+                    const anchorTime = parseTime(eventSortTime(event));
+                    const burst = sorted.filter((candidate) => {
+                        if (usedIds.has(candidate.id)) {
+                            return false;
+                        }
+                        return candidate.src_ip === event.src_ip
+                            && candidate.attack_type === event.attack_type
+                            && Math.abs(anchorTime - parseTime(eventSortTime(candidate))) <= BURST_WINDOW_MS;
+                    });
+
+                    if (burst.length > BURST_THRESHOLD) {
+                        burst.forEach((item) => usedIds.add(item.id));
+                        const newest = [...burst].sort(compareNewest)[0];
+                        output.push({
+                            ...newest,
+                            id: `${newest.id}-burst-${burst.length}`,
+                            hit_count: burst.length,
+                            burst_items: burst,
+                            raw_evidence: burst.map((item) => item.raw_evidence || item.payload).filter(Boolean).join("\n"),
+                        });
+                        return;
+                    }
+
+                    burst.forEach((item) => {
+                        usedIds.add(item.id);
+                        output.push(item);
+                    });
+                });
+
+                return output.sort(compareNewest);
+            },
+            rowClass(event) {
+                return {
+                    "threat-row": event.is_threat && event.risk_score >= 50,
+                    "traffic-row": !event.is_threat || event.risk_score < 50,
+                    "is-new": this.newEventIds.has(event.id) || (event.burst_items || []).some((item) => this.newEventIds.has(item.id)),
+                };
+            },
+            stageClass(stage) {
+                return `stage-${String(stage || "recon").toLowerCase()}`;
+            },
+            riskLabel(event) {
+                return `${event.risk_level || "LOW"} ${event.risk_score || 0}/100`;
+            },
+            openDrawer(event) {
+                this.selectedEvent = event;
+            },
+            closeDrawer() {
+                this.selectedEvent = null;
+            },
+            countryFlag(countryCode) {
+                const code = String(countryCode || "").trim().toUpperCase();
+                if (!/^[A-Z]{2}$/.test(code)) {
+                    return "";
+                }
+                return String.fromCodePoint(...[...code].map((char) => 127397 + char.charCodeAt(0)));
+            },
+            reputationDetails(event) {
+                const reports = Number(event.abuse_reports || 0);
+                const isp = event.isp ? `${event.isp} | ` : "";
+                return `${isp}${reports} AbuseIPDB reports`;
+            },
+            evidenceLine(event) {
+                const parts = [];
+                if (event.method) {
+                    parts.push(event.method);
+                }
+                if (event.eventid) {
+                    parts.push(event.eventid);
+                }
+                if (event.raw_evidence || event.payload) {
+                    parts.push(event.raw_evidence || event.payload);
+                }
+                return parts.join(" ") || "No raw evidence captured";
+            },
+            exportCurrentView() {
+                const exportPayload = {
+                    exported_at: new Date().toISOString(),
+                    mode: this.threatsOnly ? "Threats Only" : "Show All Traffic",
+                    buffer_size: this.eventBuffer.length,
+                    visible_rows: this.visibleEvents.length,
+                    events: this.visibleEvents,
+                };
+                const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `live-monitor-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+            },
+        },
+    }).mount("#liveMonitorApp");
+})();
+</script>
+{% endblock %}
+{#
+
+{% block content %}
+<style>
+    .live-feed-card {
+        height: auto;
+    }
+    .feed-toggle {
+        display: inline-flex;
+        gap: 8px;
+        padding: 6px;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.04);
+        border: 1px solid rgba(255,255,255,0.08);
+    }
+    .feed-toggle button {
+        border: 0;
+        border-radius: 999px;
+        padding: 8px 14px;
+        font-weight: 700;
+        color: #d7e1ec;
+        background: transparent;
+    }
+    .feed-toggle button.active {
+        background: rgba(56,189,248,0.18);
+        color: #ffffff;
+        box-shadow: inset 0 0 0 1px rgba(56,189,248,0.28);
+    }
+    .feed-panel {
+        display: none;
+    }
+    .feed-panel.active {
+        display: block;
+    }
+    .live-feed-card .table-responsive {
+        max-height: 560px;
+    }
+    .empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: #8da0b3;
+    }
+    .event-row {
+        cursor: pointer;
+    }
+    .event-row:hover {
+        box-shadow: inset 3px 0 0 rgba(56,189,248,0.8);
+    }
+    .event-modal .modal-content {
+        background: linear-gradient(180deg, #131d2b 0%, #182334 100%);
+        color: #d7e1ec;
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 18px;
+    }
+    .event-modal .modal-header,
+    .event-modal .modal-footer {
+        border-color: rgba(255,255,255,0.08);
+    }
+    .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+    .detail-box {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.05);
+        border-radius: 14px;
+        padding: 12px;
+    }
+    .detail-label {
+        color: #8da0b3;
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 6px;
+    }
+</style>
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-total">
+            <div class="metric-label">Threat Events</div>
+            <div class="metric-value">{{ stats.threat_total or stats.total }}</div>
+            <div class="metric-note">Events currently treated as threats.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-critical">
+            <div class="metric-label">Network Traffic</div>
+            <div class="metric-value">{{ stats.traffic_total or 0 }}</div>
+            <div class="metric-note">Routine web interactions captured as traffic.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-critical">
+            <div class="metric-label">Critical Threats</div>
+            <div class="metric-value">{{ stats.critical }}</div>
+            <div class="metric-note">Critical-severity detections in view.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-high">
+            <div class="metric-label">High Risk</div>
+            <div class="metric-value">{{ stats.high }}</div>
+            <div class="metric-note">Severe events awaiting analyst review.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-unique">
+            <div class="metric-label">Unique IPs</div>
+            <div class="metric-value">{{ stats.unique_attackers }}</div>
+            <div class="metric-note">Distinct hostile origins in this panel.</div>
+        </div>
+    </div>
+</div>
+
+{% set active_feed = request.args.get('active_feed', 'threatFeed') %}
+<div class="card-custom live-feed-card">
+    <div class="section-title">
+        <span>Live Feed</span>
+        <div class="d-flex align-items-center gap-3">
+            <div class="feed-toggle" id="feedToggle">
+                <button type="button" class="{% if active_feed == 'threatFeed' %}active{% endif %}" data-feed-target="threatFeed">Threat Feed</button>
+                <button type="button" class="{% if active_feed == 'trafficFeed' %}active{% endif %}" data-feed-target="trafficFeed">Traffic Feed</button>
+            </div>
+            <span class="section-note">Newest events first</span>
+        </div>
+    </div>
+    <div id="threatFeed" class="feed-panel {% if active_feed == 'threatFeed' %}active{% endif %}">
+        {% if attacks %}
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle">
+                <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>IP</th>
+                    <th>Geo</th>
+                    <th>Source</th>
+                    <th>Payload</th>
+                    <th>Attack Type</th>
+                    <th>OWASP Top 10</th>
+                    <th>Risk</th>
+                    <th>Score</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for a in attacks %}
+                <tr class="event-row"
+                    data-bs-toggle="modal"
+                    data-bs-target="#eventDetailModal"
+                    data-timestamp="{{ a.timestamp }}"
+                    data-ip="{{ a.src_ip }}"
+                    data-geo="{{ a.geo }}"
+                    data-source="{{ a.source }}"
+                    data-payload="{{ a.payload }}"
+                    data-attack-type="{{ a.attack_type }}"
+                    data-owasp="{{ a.owasp_top10 }}"
+                    data-risk="{{ a.level }}"
+                    data-score="{{ a.score }}"
+                    data-eventid="{{ a.eventid }}">
+                    <td><small>{{ a.timestamp }}</small></td>
+                    <td>{{ a.src_ip }}</td>
+                    <td>{{ a.geo }}</td>
+                    <td>
+                        {% if a.source == 'SSH' %}
+                            <span class="source-badge source-ssh">SSH</span>
+                        {% else %}
+                            <span class="source-badge source-web">WEB</span>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ a.payload }}</code></td>
+                    <td><span class="attack-type-badge">{{ a.attack_type or 'Unknown' }}</span></td>
+                    <td><span class="owasp-badge">{{ a.owasp_top10 or 'N/A - No Direct Mapping' }}</span></td>
+                    <td><span class="badge badge-{{ a.level|lower }}">{{ a.level }}</span></td>
+                    <td>{{ a.score }}/100</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="mb-2"><strong>No threat events matched the current filters.</strong></div>
+            <div>Try broadening the time range or clearing one of the filters.</div>
+        </div>
+        {% endif %}
+    </div>
+    <div id="trafficFeed" class="feed-panel {% if active_feed == 'trafficFeed' %}active{% endif %}">
+        {% if traffic_events %}
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle">
+                <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>IP</th>
+                    <th>Geo</th>
+                    <th>Source</th>
+                    <th>Payload</th>
+                    <th>Type</th>
+                    <th>Risk</th>
+                    <th>Score</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for a in traffic_events %}
+                <tr class="event-row"
+                    data-bs-toggle="modal"
+                    data-bs-target="#eventDetailModal"
+                    data-timestamp="{{ a.timestamp }}"
+                    data-ip="{{ a.src_ip }}"
+                    data-geo="{{ a.geo }}"
+                    data-source="{{ a.source }}"
+                    data-payload="{{ a.payload }}"
+                    data-attack-type="{{ a.attack_type }}"
+                    data-owasp="{{ a.owasp_top10 }}"
+                    data-risk="{{ a.level }}"
+                    data-score="{{ a.score }}"
+                    data-eventid="{{ a.eventid }}">
+                    <td><small>{{ a.timestamp }}</small></td>
+                    <td>{{ a.src_ip }}</td>
+                    <td>{{ a.geo }}</td>
+                    <td><span class="source-badge source-web">WEB</span></td>
+                    <td><code>{{ a.payload }}</code></td>
+                    <td><span class="attack-type-badge">{{ a.attack_type or 'Network Traffic' }}</span></td>
+                    <td><span class="badge badge-{{ a.level|lower }}">{{ a.level }}</span></td>
+                    <td>{{ a.score }}/100</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="mb-2"><strong>No network traffic matched the current filters.</strong></div>
+            <div>Routine web access will appear here when it is not classified as a threat.</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade event-modal" id="eventDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Event Detail</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="detail-grid">
+                    <div class="detail-box">
+                        <div class="detail-label">Timestamp</div>
+                        <div id="detailTimestamp"></div>
+                    </div>
+                    <div class="detail-box">
+                        <div class="detail-label">Source IP</div>
+                        <div id="detailIp"></div>
+                    </div>
+                    <div class="detail-box">
+                        <div class="detail-label">Geo</div>
+                        <div id="detailGeo"></div>
+                    </div>
+                    <div class="detail-box">
+                        <div class="detail-label">Source</div>
+                        <div id="detailSource"></div>
+                    </div>
+                    <div class="detail-box">
+                        <div class="detail-label">Attack Type</div>
+                        <div id="detailAttackType"></div>
+                    </div>
+                    <div class="detail-box">
+                        <div class="detail-label">OWASP</div>
+                        <div id="detailOwasp"></div>
+                    </div>
+                    <div class="detail-box">
+                        <div class="detail-label">Risk</div>
+                        <div id="detailRisk"></div>
+                    </div>
+                    <div class="detail-box">
+                        <div class="detail-label">Score</div>
+                        <div id="detailScore"></div>
+                    </div>
+                </div>
+                <div class="detail-box mb-3">
+                    <div class="detail-label">Event ID / Path</div>
+                    <div id="detailEventId"></div>
+                </div>
+                <div class="detail-box">
+                    <div class="detail-label">Payload</div>
+                    <code id="detailPayload"></code>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const feedToggle = document.getElementById('feedToggle');
+    if (feedToggle) {
+        const toggleButtons = Array.from(feedToggle.querySelectorAll('button'));
+        const filterForm = document.querySelector('.filter-panel');
+        const activeFeedField = document.getElementById('active_feed');
+
+        const resetFiltersToDefault = () => {
+            if (!filterForm) {
+                return;
+            }
+            const defaultValues = {
+                time_range: '7d',
+                source: 'ALL',
+                attack_type: 'ALL',
+                risk: 'ALL',
+            };
+            Object.entries(defaultValues).forEach(([name, value]) => {
+                const input = filterForm.querySelector('[name="' + name + '"]');
+                if (input) {
+                    input.value = value;
+                }
+            });
+        };
+
+        toggleButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                const selectedFeed = button.dataset.feedTarget || 'threatFeed';
+                const currentActive = activeFeedField?.value || 'threatFeed';
+                if (currentActive === selectedFeed) {
+                    return;
+                }
+
+                if (activeFeedField) {
+                    activeFeedField.value = selectedFeed;
+                }
+                resetFiltersToDefault();
+                if (filterForm) {
+                    filterForm.submit();
+                }
+            });
+        });
+    }
+
+    const eventModal = document.getElementById('eventDetailModal');
+    if (eventModal) {
+        eventModal.addEventListener('show.bs.modal', event => {
+            const trigger = event.relatedTarget;
+            if (!trigger) return;
+
+            document.getElementById('detailTimestamp').textContent = trigger.dataset.timestamp || '';
+            document.getElementById('detailIp').textContent = trigger.dataset.ip || '';
+            document.getElementById('detailGeo').textContent = trigger.dataset.geo || '';
+            document.getElementById('detailSource').textContent = trigger.dataset.source || '';
+            document.getElementById('detailAttackType').textContent = trigger.dataset.attackType || '';
+            document.getElementById('detailOwasp').textContent = trigger.dataset.owasp || '';
+            document.getElementById('detailRisk').textContent = trigger.dataset.risk || '';
+            document.getElementById('detailScore').textContent = `${trigger.dataset.score || 0}/100`;
+            document.getElementById('detailEventId').textContent = trigger.dataset.eventid || '';
+            document.getElementById('detailPayload').textContent = trigger.dataset.payload || 'No payload';
+        });
+    }
+</script>
+{% endblock %}
+#}

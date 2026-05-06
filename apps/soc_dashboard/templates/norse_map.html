@@ -1,0 +1,692 @@
+{% extends "base_soc.html" %}
+
+{% block head_extra %}
+<style>
+    body {
+        background: #00050a;
+    }
+
+    .norse-shell {
+        position: relative;
+        min-height: 520px;
+        height: calc(100vh - 430px);
+        margin-bottom: 18px;
+        border: 1px solid rgba(0, 242, 255, 0.24);
+        border-radius: 8px;
+        background: #00050a;
+        box-shadow: 0 18px 60px rgba(0, 242, 255, 0.08);
+        overflow: hidden;
+    }
+
+    .norse-map-header {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        background: linear-gradient(180deg, rgba(0, 20, 28, 0.82), rgba(0, 20, 28, 0.34));
+        border-bottom: 1px solid rgba(0, 229, 255, 0.18);
+        pointer-events: none;
+    }
+
+    .norse-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: #dffbff;
+        font-size: 0.95rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .norse-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: #78f7ff;
+        font-family: Consolas, Monaco, monospace;
+        font-size: 0.82rem;
+    }
+
+    .norse-status-light {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: #0cff9d;
+        box-shadow: 0 0 14px #0cff9d;
+        animation: norsePulse 1.4s infinite;
+    }
+
+    @keyframes norsePulse {
+        0% { opacity: 0.45; transform: scale(0.78); }
+        50% { opacity: 1; transform: scale(1.08); }
+        100% { opacity: 0.45; transform: scale(0.78); }
+    }
+
+    #norseThreatMap {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        min-height: 520px;
+        background: #00050a;
+    }
+
+    .norse-feed {
+        position: relative;
+        z-index: 1;
+        margin-top: 0;
+        background: rgba(0, 35, 45, 0.74);
+        border: 1px solid rgba(0, 255, 255, 0.24);
+        border-radius: 8px;
+        box-shadow: 0 18px 44px rgba(0, 255, 255, 0.08);
+        backdrop-filter: blur(8px);
+        overflow: hidden;
+    }
+
+    .norse-feed-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        color: #ffffff;
+        background: transparent;
+        border-bottom: 1px solid rgba(0, 229, 255, 0.16);
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        font-size: 0.78rem;
+    }
+
+    .norse-feed-scroll {
+        max-height: 190px;
+        overflow: hidden;
+    }
+
+    .norse-feed table {
+        width: 100%;
+        margin: 0;
+        color: #ffffff;
+        font-family: Consolas, Monaco, monospace;
+        font-size: 0.86rem;
+    }
+
+    .norse-feed th,
+    .norse-feed td {
+        padding: 10px 14px;
+        border-bottom: 1px solid rgba(0, 229, 255, 0.10);
+        white-space: nowrap;
+    }
+
+    .norse-feed th {
+        color: #8dffff;
+        background: rgba(0, 8, 12, 0.72);
+        font-size: 0.72rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+
+    .norse-feed tbody tr {
+        background: rgba(0, 229, 255, 0.025);
+    }
+
+    .norse-feed tbody tr:nth-child(odd) {
+        background: rgba(0, 119, 255, 0.045);
+    }
+
+    .risk-cell-critical,
+    .risk-cell-high {
+        color: #ff6b7a;
+        text-shadow: 0 0 10px rgba(255, 77, 103, 0.8);
+    }
+
+    .risk-cell-medium {
+        color: #ffd166;
+    }
+
+    .risk-cell-low {
+        color: #78f7ff;
+    }
+
+    .norse-empty {
+        padding: 22px;
+        color: #8eddea;
+        text-align: center;
+        font-family: Consolas, Monaco, monospace;
+    }
+
+    @media (max-width: 767px) {
+        .norse-shell {
+            height: 60vh;
+            min-height: 420px;
+        }
+
+        #norseThreatMap {
+            min-height: 420px;
+        }
+
+        .norse-map-header {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .norse-feed-scroll {
+            overflow-x: auto;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-total">
+            <div class="metric-label">Countries Seen</div>
+            <div class="metric-value">{{ top_countries|length }}</div>
+            <div class="metric-note">Geolocated origins in the active window.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-critical">
+            <div class="metric-label">Active Flight Lines</div>
+            <div class="metric-value" id="liveLineCount">{{ stats.active_arcs or 0 }}</div>
+            <div class="metric-note">Inbound attacks plotted toward Malaysia.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-high">
+            <div class="metric-label">Tracked Origins</div>
+            <div class="metric-value" id="liveOriginCount">{{ stats.tracked_origins or 0 }}</div>
+            <div class="metric-note">Unique attacker coordinates in the feed.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-unique">
+            <div class="metric-label">Target</div>
+            <div class="metric-value" style="font-size:1.2rem;">Malaysia</div>
+            <div class="metric-note">3.1390, 101.6869</div>
+        </div>
+    </div>
+</div>
+
+<section class="norse-shell">
+    <div class="norse-map-header">
+        <div class="norse-title">
+            <i class="fa-solid fa-crosshairs"></i>
+            <span>Norse-Style Cyber Threat Map</span>
+        </div>
+        <div class="norse-status">
+            <span class="norse-status-light"></span>
+            <span id="norseRefreshStatus">LIVE FEED INITIALIZING</span>
+        </div>
+    </div>
+    <div
+        id="norseThreatMap"
+        data-map-url="{{ url_for('get_map_data') }}"
+        data-live-url="{{ url_for('get_live_attacks') }}"
+    ></div>
+</section>
+
+<section class="norse-feed" aria-label="Live attack feed">
+    <div class="norse-feed-head">
+        <span>Live Attack Feed</span>
+        <span id="norseFeedUpdated">Waiting for SQL Server</span>
+    </div>
+    <div class="norse-feed-scroll" id="norseFeedScroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Attacker IP</th>
+                    <th>Location</th>
+                    <th>Target Port</th>
+                    <th>Attack Type</th>
+                    <th>Risk Score</th>
+                </tr>
+            </thead>
+            <tbody id="norseAttackFeed">
+                <tr>
+                    <td colspan="6" class="norse-empty">Loading recent Cowrie attacks...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script>
+    const WORLD_GEOJSON_URL = 'https://cdn.jsdelivr.net/npm/echarts-countries-js@1.0.5/new-world.geojson';
+    const MAP_NAME = 'world';
+    const MALAYSIA_TARGET = [101.6869, 3.1390];
+    const mapElement = document.getElementById('norseThreatMap');
+    const feedBody = document.getElementById('norseAttackFeed');
+    const feedScroll = document.getElementById('norseFeedScroll');
+    const refreshStatus = document.getElementById('norseRefreshStatus');
+    const feedUpdated = document.getElementById('norseFeedUpdated');
+    const liveLineCount = document.getElementById('liveLineCount');
+    const liveOriginCount = document.getElementById('liveOriginCount');
+    const targetNode = {
+        name: 'Malaysia SOC',
+        city: 'Kuala Lumpur',
+        lat: MALAYSIA_TARGET[1],
+        lon: MALAYSIA_TARGET[0],
+    };
+    const threatChart = echarts.init(mapElement, null, { renderer: 'canvas' });
+    let isMapReady = false;
+    let cachedAttacks = [];
+    let feedScrollTimer = null;
+
+    var option = {
+        backgroundColor: '#00050a',
+        animation: true,
+        tooltip: {
+            trigger: 'item',
+            backgroundColor: 'rgba(0, 10, 16, 0.94)',
+            borderColor: '#00f2ff',
+            borderWidth: 1,
+            textStyle: {
+                color: '#ffffff',
+                fontFamily: 'Consolas, Monaco, monospace',
+                fontSize: 12,
+            },
+            formatter(params) {
+                const data = params.data || {};
+                if (params.seriesType === 'lines') {
+                    return [
+                        `<strong>${escapeHtml(data.ip || 'Unknown IP')}</strong>`,
+                        `Origin: ${escapeHtml(data.location || 'Unknown')}`,
+                        `Risk Score: ${escapeHtml(data.risk_score ?? 0)}`,
+                        `Target: Malaysia`,
+                    ].join('<br>');
+                }
+                if (data.ip) {
+                    return [
+                        `<strong>${escapeHtml(data.ip)}</strong>`,
+                        `Location: ${escapeHtml(data.location || 'Unknown')}`,
+                        `Risk Score: ${escapeHtml(data.risk_score ?? 0)}`,
+                    ].join('<br>');
+                }
+                return escapeHtml(params.name || '');
+            },
+        },
+        geo: {
+            map: MAP_NAME,
+            roam: true,
+            silent: false,
+            aspectScale: 0.75,
+            center: [115, 25],
+            zoom: 1.5,
+            scaleLimit: { min: 1, max: 10 },
+            label: { show: false },
+            itemStyle: {
+                areaColor: 'rgba(0, 20, 40, 0.8)',
+                borderColor: '#00f2ff',
+                borderWidth: 1,
+            },
+            emphasis: {
+                label: { show: false },
+                itemStyle: {
+                    areaColor: 'rgba(0, 36, 68, 0.9)',
+                    borderColor: '#00f2ff',
+                    borderWidth: 1,
+                },
+            },
+        },
+        series: [
+            {
+                id: 'attack-trace',
+                name: 'Attack Trace',
+                type: 'lines',
+                coordinateSystem: 'geo',
+                geoIndex: 0,
+                zlevel: 2,
+                silent: true,
+                data: [],
+                lineStyle: {
+                    width: 0.5,
+                    curveness: 0.3,
+                    color: '#00f2ff',
+                    opacity: 0.2,
+                },
+            },
+            {
+                id: 'shooting-star-attacks',
+                name: 'Shooting Star Attacks',
+                type: 'lines',
+                coordinateSystem: 'geo',
+                geoIndex: 0,
+                zlevel: 3,
+                data: [],
+                effect: {
+                    show: true,
+                    period: 4,
+                    trailLength: 0.7,
+                    symbol: 'circle',
+                    symbolSize: 3,
+                    color: '#fff',
+                },
+                lineStyle: {
+                    width: 0.5,
+                    curveness: 0.3,
+                    color: '#00f2ff',
+                    opacity: 0.2,
+                },
+                emphasis: {
+                    lineStyle: {
+                        width: 0.5,
+                        curveness: 0.3,
+                        color: '#00f2ff',
+                        opacity: 0.35,
+                    },
+                },
+                progressiveThreshold: 500,
+                blendMode: 'lighter',
+            },
+            {
+                id: 'malaysia-impact-cyan',
+                name: 'Malaysia Impact Cyan',
+                type: 'effectScatter',
+                coordinateSystem: 'geo',
+                geoIndex: 0,
+                zlevel: 5,
+                data: [{
+                    name: targetNode.name,
+                    value: [...MALAYSIA_TARGET, 100],
+                    location: targetNode.city,
+                    risk_score: 100,
+                }],
+                symbolSize: 9,
+                rippleEffect: {
+                    brushType: 'stroke',
+                    scale: 4,
+                    period: 3,
+                },
+                itemStyle: {
+                    color: '#00f2ff',
+                    shadowBlur: 20,
+                    shadowColor: '#00f2ff',
+                },
+                label: {
+                    show: true,
+                    formatter: 'MALAYSIA',
+                    position: 'right',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: 10,
+                },
+            },
+            {
+                id: 'attacker-origins',
+                name: 'Attacker Origins',
+                type: 'effectScatter',
+                coordinateSystem: 'geo',
+                geoIndex: 0,
+                zlevel: 4,
+                data: [],
+                symbolSize(value) {
+                    const score = Number(value?.[2] || 0);
+                    return Math.max(4, Math.min(10, 4 + score / 18));
+                },
+                rippleEffect: {
+                    brushType: 'stroke',
+                    scale: 2.7,
+                    period: 4,
+                },
+                itemStyle: {
+                    color: '#00f2ff',
+                    shadowBlur: 12,
+                    shadowColor: '#00f2ff',
+                },
+            },
+            {
+                id: 'malaysia-impact-red',
+                name: 'Malaysia Impact Red',
+                type: 'effectScatter',
+                coordinateSystem: 'geo',
+                geoIndex: 0,
+                zlevel: 6,
+                data: [{
+                    name: targetNode.name,
+                    value: [...MALAYSIA_TARGET, 100],
+                    location: targetNode.city,
+                    risk_score: 100,
+                }],
+                symbolSize: 5,
+                rippleEffect: {
+                    brushType: 'stroke',
+                    scale: 5,
+                    period: 2.4,
+                },
+                itemStyle: {
+                    color: '#ff3358',
+                    shadowBlur: 18,
+                    shadowColor: '#ff3358',
+                },
+            },
+        ],
+    };
+
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
+
+    function numberOrNull(value) {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+
+    function normalizeMapAttack(attack) {
+        const lat = numberOrNull(attack.Lat ?? attack.lat ?? attack.latitude);
+        const lon = numberOrNull(attack.Long ?? attack.long ?? attack.lon ?? attack.longitude);
+        const riskScore = Number(attack.RiskScore ?? attack.risk_score ?? attack.score ?? 0) || 0;
+        return {
+            ip: attack.SrcIP || attack.src_ip || attack.ip || 'Unknown',
+            lat,
+            lon,
+            risk_score: riskScore,
+            location: attack.Location || attack.location || attack.Country || attack.country || 'Unknown',
+            timestamp: attack.EventTime || attack.timestamp || '',
+        };
+    }
+
+    function normalizeAttack(attack) {
+        const city = attack.city || attack.location || attack.country || 'Unknown';
+        const country = attack.country || '';
+        const location = attack.location || [city, country].filter(Boolean).join(', ') || 'Unknown';
+        return {
+            id: attack.log_id || `${attack.src_ip || 'unknown'}-${attack.timestamp || ''}`,
+            timestamp: attack.timestamp || '',
+            src_ip: attack.src_ip || 'Unknown',
+            city,
+            country,
+            location,
+            target_port: attack.target_port || attack.dest_port || '22',
+            attack_type: attack.attack_type || 'Unknown',
+            risk_level: attack.risk_level || attack.level || 'LOW',
+            risk_score: attack.risk_score ?? attack.score ?? 0,
+            lat: numberOrNull(attack.latitude ?? attack.lat),
+            lon: numberOrNull(attack.longitude ?? attack.lon),
+        };
+    }
+
+    function isValidGeoCoordinate(lon, lat) {
+        return Number.isFinite(lon)
+            && Number.isFinite(lat)
+            && lon >= -180
+            && lon <= 180
+            && lat >= -90
+            && lat <= 90
+            && !(lon === 0 && lat === 0);
+    }
+
+    function buildLineData(attacks) {
+        return attacks.map(normalizeMapAttack).filter((attack) => {
+            return isValidGeoCoordinate(attack.lon, attack.lat);
+        }).map((attack) => {
+            return {
+                name: `${attack.ip} -> ${targetNode.city}`,
+                coords: [[attack.lon, attack.lat], MALAYSIA_TARGET],
+                value: attack.risk_score,
+                ip: attack.ip,
+                location: attack.location,
+                risk_score: attack.risk_score,
+                timestamp: attack.timestamp,
+            };
+        });
+    }
+
+    function buildOriginData(attacks) {
+        return attacks.map(normalizeMapAttack).filter((attack) => {
+            return isValidGeoCoordinate(attack.lon, attack.lat);
+        }).map((attack) => {
+            return {
+                name: attack.ip,
+                value: [attack.lon, attack.lat, attack.risk_score],
+                ip: attack.ip,
+                location: attack.location,
+                risk_score: attack.risk_score,
+                timestamp: attack.timestamp,
+            };
+        });
+    }
+
+    function updateMapSeries(attacks) {
+        const lineData = buildLineData(attacks);
+        const originData = buildOriginData(attacks);
+        if (!isMapReady) {
+            return;
+        }
+        threatChart.setOption({
+            series: [
+                { id: 'attack-trace', data: lineData },
+                { id: 'shooting-star-attacks', data: lineData },
+                { id: 'attacker-origins', data: originData },
+            ],
+        });
+        liveLineCount.textContent = String(lineData.length);
+        liveOriginCount.textContent = String(new Set(originData.map((item) => item.ip)).size);
+    }
+
+    function renderFeed(attacks) {
+        const normalized = attacks.map(normalizeAttack);
+        if (!normalized.length) {
+            feedBody.innerHTML = '<tr><td colspan="6" class="norse-empty">No recent Cowrie attacks returned from SQL Server.</td></tr>';
+            return;
+        }
+
+        feedBody.innerHTML = normalized.map((attack) => {
+            const riskClass = `risk-cell-${String(attack.risk_level || 'low').toLowerCase()}`;
+            return `
+                <tr>
+                    <td>${escapeHtml(attack.timestamp || '-')}</td>
+                    <td>${escapeHtml(attack.src_ip)}</td>
+                    <td>${escapeHtml(attack.location)}</td>
+                    <td>${escapeHtml(attack.target_port || '22')}</td>
+                    <td>${escapeHtml(attack.attack_type)}</td>
+                    <td class="${riskClass}">${escapeHtml(attack.risk_score)} / 100</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function startFeedScroll() {
+        window.clearInterval(feedScrollTimer);
+        feedScroll.scrollTop = 0;
+        feedScrollTimer = window.setInterval(() => {
+            if (feedScroll.scrollHeight <= feedScroll.clientHeight + 4) {
+                return;
+            }
+            feedScroll.scrollTop += 1;
+            if (feedScroll.scrollTop + feedScroll.clientHeight >= feedScroll.scrollHeight - 1) {
+                feedScroll.scrollTop = 0;
+            }
+        }, 70);
+    }
+
+    async function loadWorldMap() {
+        refreshStatus.textContent = 'LOADING WORLD MAP';
+        const response = await fetch(WORLD_GEOJSON_URL, { cache: 'force-cache' });
+        if (!response.ok) {
+            throw new Error(`World GeoJSON returned ${response.status}`);
+        }
+        const worldGeoJson = await response.json();
+        echarts.registerMap(MAP_NAME, worldGeoJson);
+        isMapReady = true;
+        threatChart.setOption(option);
+        updateMapSeries(cachedAttacks);
+    }
+
+    async function loadMapData() {
+        try {
+            refreshStatus.textContent = 'MAP FEED REFRESHING';
+            const response = await fetch(mapElement.dataset.mapUrl, {
+                headers: { Accept: 'application/json' },
+                cache: 'no-store',
+            });
+            if (!response.ok) {
+                throw new Error(`Map endpoint returned ${response.status}`);
+            }
+            const payload = await response.json();
+            const attacks = Array.isArray(payload) ? payload : payload.attacks || [];
+            cachedAttacks = attacks;
+            updateMapSeries(attacks);
+            refreshStatus.textContent = isMapReady ? 'LIVE FEED ONLINE' : 'WAITING FOR WORLD MAP';
+        } catch (error) {
+            console.error('Failed to refresh map data', error);
+            refreshStatus.textContent = 'MAP DATA ERROR';
+        }
+    }
+
+    async function loadLiveAttacks() {
+        try {
+            refreshStatus.textContent = 'LIVE FEED REFRESHING';
+            const response = await fetch(mapElement.dataset.liveUrl, {
+                headers: { Accept: 'application/json' },
+                cache: 'no-store',
+            });
+            if (!response.ok) {
+                throw new Error(`Live attack endpoint returned ${response.status}`);
+            }
+            const attacks = await response.json();
+            renderFeed(Array.isArray(attacks) ? attacks : []);
+            startFeedScroll();
+            refreshStatus.textContent = isMapReady ? 'LIVE FEED ONLINE' : 'WAITING FOR WORLD MAP';
+            feedUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+        } catch (error) {
+            console.error('Failed to refresh live attacks', error);
+            refreshStatus.textContent = 'LIVE FEED ERROR';
+            feedUpdated.textContent = 'SQL refresh failed';
+        }
+    }
+
+    Promise.all([loadWorldMap(), loadMapData(), loadLiveAttacks()])
+        .then(() => {
+            refreshStatus.textContent = 'LIVE FEED ONLINE';
+        })
+        .catch((error) => {
+            console.error('Failed to initialize cyber attack map', error);
+            refreshStatus.textContent = 'MAP DATA UNAVAILABLE';
+    });
+
+    window.setInterval(loadMapData, 5000);
+    window.setInterval(loadLiveAttacks, 5000);
+    window.addEventListener('resize', () => threatChart.resize());
+</script>
+{% endblock %}

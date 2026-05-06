@@ -1,0 +1,460 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cyber Security Daily Intelligence</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --navy: #001f3f;
+            --navy-deep: #000b18;
+            --gold: #d6a84f;
+            --white: #f8fbff;
+            --muted: #9fb3c8;
+            --panel: rgba(3, 24, 48, 0.92);
+            --border: rgba(214, 168, 79, 0.28);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: radial-gradient(circle at top left, #062a54 0, var(--navy-deep) 44%, #00040a 100%);
+            color: var(--white);
+            font-family: Inter, Segoe UI, Arial, sans-serif;
+        }
+        .report {
+            max-width: 1180px;
+            margin: 0 auto;
+            padding: 34px 24px 44px;
+        }
+        .hero {
+            display: flex;
+            justify-content: space-between;
+            gap: 24px;
+            align-items: center;
+            padding: 30px;
+            border: 1px solid var(--border);
+            background: linear-gradient(135deg, rgba(0,31,63,0.96), rgba(0,9,20,0.92));
+            box-shadow: 0 24px 80px rgba(0,0,0,0.38);
+        }
+        .logo {
+            width: 118px;
+            height: 74px;
+            border: 1px solid rgba(214,168,79,0.42);
+            display: grid;
+            place-items: center;
+            color: var(--gold);
+            font-weight: 800;
+            letter-spacing: 0.12em;
+        }
+        .eyebrow { color: var(--gold); letter-spacing: 0.14em; text-transform: uppercase; font-size: 12px; font-weight: 800; }
+        h1 { margin: 10px 0 8px; font-size: 34px; letter-spacing: 0.02em; }
+        .subtitle { margin: 0; color: var(--muted); line-height: 1.5; }
+        .grid { display: grid; gap: 18px; }
+        .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 22px 0; }
+        .three-col { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .card {
+            border: 1px solid rgba(255,255,255,0.08);
+            background: var(--panel);
+            padding: 20px;
+            box-shadow: 0 18px 44px rgba(0,0,0,0.24);
+        }
+        .metric-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; }
+        .metric-value { margin-top: 10px; font-size: 32px; font-weight: 850; color: var(--white); }
+        .metric-note { margin-top: 8px; color: var(--gold); font-size: 13px; }
+        .two-col { grid-template-columns: 1.25fr 0.75fr; }
+        h2 { margin: 0 0 14px; color: var(--gold); font-size: 18px; letter-spacing: 0.05em; text-transform: uppercase; }
+        canvas { width: 100% !important; max-height: 300px; }
+        table { width: 100%; border-collapse: collapse; color: var(--white); }
+        th, td { padding: 11px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left; }
+        th { color: var(--gold); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+        td { vertical-align: top; word-break: break-word; }
+        ul { margin: 0; padding-left: 20px; color: #dcecff; line-height: 1.55; }
+        li + li { margin-top: 8px; }
+        .case-event {
+            display: grid;
+            grid-template-columns: 86px 1fr 240px;
+            gap: 12px;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            align-items: start;
+        }
+        .time { color: var(--gold); font-family: Consolas, monospace; }
+        .command { color: #dcecff; font-family: Consolas, monospace; word-break: break-word; }
+        .pill { display: inline-block; padding: 4px 8px; border: 1px solid var(--border); color: var(--gold); font-size: 12px; }
+        .empty { color: var(--muted); padding: 18px 0; }
+        .footer { margin-top: 22px; color: var(--muted); font-size: 12px; text-align: center; }
+        @media (max-width: 900px) {
+            .metrics, .two-col, .three-col { grid-template-columns: 1fr; }
+            .hero { align-items: flex-start; flex-direction: column; }
+            .case-event { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <main class="report">
+        <section class="hero">
+            <div>
+                <div class="eyebrow">Executive Threat Briefing</div>
+                <h1>Cyber Security Daily Intelligence</h1>
+                <p class="subtitle">Cowrie honeypot activity summary for May 03, 2026. Window: Last 24 Hours.</p>
+            </div>
+            <div class="logo">LOGO</div>
+        </section>
+
+        <section class="grid metrics">
+            <div class="card"><div class="metric-label">Total Attacks</div><div class="metric-value">50</div><div class="metric-note">Captured in 24 hours</div></div>
+            <div class="card"><div class="metric-label">Unique Attackers</div><div class="metric-value">1</div><div class="metric-note">Distinct source IPs</div></div>
+            <div class="card"><div class="metric-label">Avg Session Duration</div><div class="metric-value">1m 1s</div><div class="metric-note">Across tracked sessions</div></div>
+            <div class="card"><div class="metric-label">Attacks Blocked</div><div class="metric-value">100%</div><div class="metric-note">Contained by honeypot controls</div></div>
+        </section>
+
+        <section class="card" style="margin-bottom:18px;">
+            <h2>Executive Summary</h2>
+            <p class="subtitle">Sentinel Watcher observed 50 security events from 1 unique attacker IPs during Last 24 Hours. The most active attacker was 192.168.106.1, and the most common attack pattern was Command Execution. The overall assessed risk level is Low.</p>
+        </section>
+
+        <section class="grid two-col">
+            <div class="card">
+                <h2>Threat Trend</h2>
+                <canvas id="trendChart"></canvas>
+            </div>
+            <div class="card">
+                <h2>Risk Distribution</h2>
+                <canvas id="riskChart"></canvas>
+                <table style="margin-top:14px;"><tbody>
+                    
+                    <tr><td>Critical</td><td>0.0%</td><td>0 events</td></tr>
+                    
+                    <tr><td>High</td><td>0.0%</td><td>0 events</td></tr>
+                    
+                    <tr><td>Medium</td><td>0.0%</td><td>0 events</td></tr>
+                    
+                    <tr><td>Low</td><td>100.0%</td><td>50 events</td></tr>
+                    
+                </tbody></table>
+            </div>
+        </section>
+
+        <section class="grid three-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>Top Attackers</h2>
+                
+                <table><thead><tr><th>IP</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>192.168.106.1</td><td>50</td></tr>
+                </tbody></table>
+                
+            </div>
+            <div class="card">
+                <h2>Attack Types</h2>
+                <canvas id="attackTypeChart"></canvas>
+            </div>
+            <div class="card">
+                <h2>Top Ports</h2>
+                
+                <table><thead><tr><th>Port</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>Unknown</td><td>46</td></tr><tr><td>2222.0</td><td>4</td></tr>
+                </tbody></table>
+                
+            </div>
+        </section>
+
+        <section class="grid two-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>Top Attacking Countries</h2>
+                
+                <table><thead><tr><th>Country</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>Lab / Internal</td><td>50</td></tr>
+                </tbody></table>
+                
+            </div>
+            <div class="card">
+                <h2>Top Honey Files</h2>
+                <div class="empty">No honey file access observed in command telemetry.</div>
+            </div>
+        </section>
+
+        <section class="grid two-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>OWASP Top 10</h2>
+                <canvas id="owaspChart"></canvas>
+                
+                <table style="margin-top:14px;"><thead><tr><th>Category</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>N/A - No Direct Mapping</td><td>29</td></tr><tr><td>A05:2021 - Security Misconfiguration</td><td>21</td></tr>
+                </tbody></table>
+                
+            </div>
+            <div class="card">
+                <h2>MITRE ATT&CK</h2>
+                <canvas id="mitreTacticChart"></canvas>
+                
+                <table style="margin-top:14px;"><thead><tr><th>Technique</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>T1595 - Active Scanning (Reconnaissance)</td><td>50</td></tr>
+                </tbody></table>
+                
+            </div>
+        </section>
+
+        <section class="card" style="margin-top:18px;">
+            <h2>Case Study: Most Complex Session</h2>
+            
+            <p class="subtitle">Session ae04c7069b48 from 192.168.106.1 generated 37 command events. Peak risk: Low.</p>
+            
+            <div class="case-event">
+                <div class="time">13:59:06</div>
+                <div class="command">cd/</div>
+                <div><span class="pill">Command Execution / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:09</div>
+                <div class="command">ls -la</div>
+                <div><span class="pill">Reconnaissance / Low</span><div class="subtitle" style="margin-top:8px;">A05:2021 - Security Misconfiguration<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:31</div>
+                <div class="command">ls .</div>
+                <div><span class="pill">Reconnaissance / Low</span><div class="subtitle" style="margin-top:8px;">A05:2021 - Security Misconfiguration<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:33</div>
+                <div class="command">ls ..</div>
+                <div><span class="pill">Reconnaissance / Low</span><div class="subtitle" style="margin-top:8px;">A05:2021 - Security Misconfiguration<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:37</div>
+                <div class="command">cat /</div>
+                <div><span class="pill">Command Execution / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:40</div>
+                <div class="command">cd /</div>
+                <div><span class="pill">Command Execution / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:43</div>
+                <div class="command">ls</div>
+                <div><span class="pill">Reconnaissance / Low</span><div class="subtitle" style="margin-top:8px;">A05:2021 - Security Misconfiguration<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:48</div>
+                <div class="command">cd test2</div>
+                <div><span class="pill">Command Execution / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:53</div>
+                <div class="command">cat etst2</div>
+                <div><span class="pill">Command Execution / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:55</div>
+                <div class="command">cd test2</div>
+                <div><span class="pill">Command Execution / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">13:59:58</div>
+                <div class="command">cat test2</div>
+                <div><span class="pill">Command Execution / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            <div class="case-event">
+                <div class="time">14:00:03</div>
+                <div class="command">cat sys</div>
+                <div><span class="pill">Command Execution / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            
+        </section>
+
+        <section class="card" style="margin-top:18px;">
+            <h2>Critical and High Events</h2>
+            <div class="empty">No critical or high-severity events were observed.</div>
+        </section>
+
+        <section class="card" style="margin-top:18px;">
+            <h2>Recommendations</h2>
+            <ul>
+                <li>Block or rate-limit the most active high-risk attacker IP addresses at the firewall.</li><li>Strengthen SSH authentication with key-based access and disable weak credentials.</li><li>Monitor repeated login attempts and alert on credential stuffing patterns.</li><li>Investigate downloaded files and commands using wget, curl, chmod, bash, Python, or Perl.</li><li>Add detections for credential access against /etc/passwd, /etc/shadow, and SSH key material.</li><li>Review exposed services against the OWASP Top 10 categories highlighted in this report.</li><li>Map monitoring coverage to the MITRE ATT&amp;CK tactics and techniques seen in the event timeline.</li><li>Tune alerting rules around persistence, privilege escalation, and command-and-control indicators.</li>
+            </ul>
+        </section>
+
+        
+        <section class="card" style="margin-top:18px;">
+            <h2>Raw Log Appendix</h2>
+            
+            <table><thead><tr><th>Time</th><th>Attacker</th><th>Event</th><th>Command</th><th>OWASP</th><th>MITRE</th></tr></thead><tbody>
+                
+                <tr><td>2026-05-02 13:44:06</td><td>192.168.106.1</td><td>cowrie.session.connect</td><td></td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:44:12</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>whoooo</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:44:16</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:49:03</td><td>192.168.106.1</td><td>cowrie.session.connect</td><td></td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:49:07</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cat </td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:53:16</td><td>192.168.106.1</td><td>cowrie.session.connect</td><td></td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:53:20</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls -la</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:53:31</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls .ssh</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:53:36</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cat known_hosts</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:53:47</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls .</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:53:49</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls ..</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:54:01</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd test2</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:02</td><td>192.168.106.1</td><td>cowrie.session.connect</td><td></td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:06</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd/</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:09</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls -la</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:31</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls .</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:33</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls ..</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:37</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cat /</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:40</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd /</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:43</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:48</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd test2</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:53</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cat etst2</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:55</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd test2</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 13:59:58</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cat test2</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:00:03</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cat sys</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:00:38</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd cd sys</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:10</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd sys</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:12</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:18</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd </td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:20</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd home</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:23</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:27</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd /</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:29</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd home</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:30</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:33</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cat phil</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:35</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd phil</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:37</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>ls</td><td>A05:2021 - Security Misconfiguration</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:46</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd var</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:48</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd ..</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+                <tr><td>2026-05-02 14:01:49</td><td>192.168.106.1</td><td>cowrie.command.input</td><td>cd var</td><td>N/A - No Direct Mapping</td><td>T1595 - Active Scanning (Reconnaissance)</td></tr>
+                
+            </tbody></table>
+            
+        </section>
+        
+
+        <div class="footer">Generated 2026-05-03 00:50:45 by Sentinel Watcher SOC Dashboard.</div>
+    </main>
+
+    <script>
+        const trendLabels = ["01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "00:00"];
+        const trendValues = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 24, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        const riskLabels = ["Critical", "High", "Medium", "Low"];
+        const riskValues = [0, 0, 0, 50];
+        const attackTypeLabels = ["Command Execution", "Reconnaissance", "Port Scan / Reconnaissance"];
+        const attackTypeValues = [29, 17, 4];
+        const owaspLabels = ["N/A - No Direct Mapping", "A05:2021 - Security Misconfiguration"];
+        const owaspValues = [29, 21];
+        const mitreTacticLabels = ["Reconnaissance"];
+        const mitreTacticValues = [50];
+
+        Chart.defaults.color = '#f8fbff';
+        Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+        const palette = ['#d6a84f', '#4cc9f0', '#72e6a6', '#ff5d73', '#8b5cf6', '#f97316', '#14b8a6', '#f43f5e'];
+
+        new Chart(document.getElementById('trendChart'), {
+            type: 'line',
+            data: {
+                labels: trendLabels,
+                datasets: [{
+                    label: 'Attacks',
+                    data: trendValues,
+                    borderColor: '#d6a84f',
+                    backgroundColor: 'rgba(214,168,79,0.16)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 2
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { display: false } } }
+        });
+
+        new Chart(document.getElementById('riskChart'), {
+            type: 'pie',
+            data: {
+                labels: riskLabels,
+                datasets: [{
+                    data: riskValues,
+                    backgroundColor: ['#b91c1c', '#e25555', '#d6a84f', '#37c978'],
+                    borderColor: '#001f3f',
+                    borderWidth: 2
+                }]
+            },
+            options: { responsive: true }
+        });
+
+        const renderBar = (elementId, labels, values, horizontal = true) => {
+            const canvas = document.getElementById(elementId);
+            if (!canvas) return;
+            new Chart(canvas, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: labels.map((_, index) => palette[index % palette.length]),
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    indexAxis: horizontal ? 'y' : 'x',
+                    responsive: true,
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+        };
+
+        renderBar('attackTypeChart', attackTypeLabels, attackTypeValues);
+        renderBar('owaspChart', owaspLabels, owaspValues);
+        renderBar('mitreTacticChart', mitreTacticLabels, mitreTacticValues);
+    </script>
+</body>
+</html>
+    

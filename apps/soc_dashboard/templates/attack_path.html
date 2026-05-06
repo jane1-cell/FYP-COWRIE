@@ -1,0 +1,1948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentinel Watcher | Attacker Profiling & Attack Path</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <style>
+        :root {
+            --bg: #020711;
+            --bg-soft: #07111f;
+            --panel: rgba(11, 22, 38, 0.92);
+            --panel-strong: rgba(14, 29, 50, 0.98);
+            --line: rgba(148, 163, 184, 0.18);
+            --text: #e7eefb;
+            --muted: #8fa4bd;
+            --blue: #38bdf8;
+            --green: #22c55e;
+            --orange: #f59e0b;
+            --red: #ef4444;
+            --purple: #a855f7;
+            --pink: #ec4899;
+            --radius: 18px;
+            --shadow: 0 22px 70px rgba(0, 0, 0, 0.42);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            color: var(--text);
+            background:
+                radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.18), transparent 28%),
+                radial-gradient(circle at 83% 4%, rgba(168, 85, 247, 0.14), transparent 24%),
+                radial-gradient(circle at 60% 88%, rgba(34, 197, 94, 0.08), transparent 20%),
+                linear-gradient(135deg, #020711 0%, #06101d 46%, #020711 100%);
+            font-family: Arial, sans-serif;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+            background-size: 42px 42px;
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent 84%);
+        }
+
+        .soc-layout {
+            display: grid;
+            grid-template-columns: clamp(196px, 13vw, 236px) minmax(0, 1fr);
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            padding: 24px 18px;
+            background: linear-gradient(180deg, #09101b 0%, #0b1220 100%);
+            border-right: 1px solid rgba(255,255,255,0.08);
+            overflow-y: auto;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .brand-mark {
+            width: 42px;
+            height: 42px;
+            border-radius: 14px;
+            display: grid;
+            place-items: center;
+            background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(168,85,247,0.2));
+            border: 1px solid rgba(125, 211, 252, 0.28);
+            color: #dff7ff;
+            box-shadow: 0 0 28px rgba(56,189,248,0.18);
+        }
+
+        .brand-title {
+            font-size: 1.55rem;
+            font-weight: 900;
+            letter-spacing: 0.04em;
+        }
+
+        .brand-subtitle {
+            color: var(--muted);
+            font-size: 0.78rem;
+            margin-top: 2px;
+        }
+
+        .nav {
+            display: grid;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .nav a {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            color: #e8f2ff;
+            text-decoration: none;
+            border: 1px solid rgba(255,255,255,0.04);
+            background: rgba(255,255,255,0.02);
+            transition: 160ms ease;
+            font-weight: 600;
+            font-size: 0.92rem;
+            line-height: 1.2;
+        }
+
+        .nav a i {
+            width: 18px;
+            text-align: center;
+            color: #9fc9ff;
+        }
+
+        .nav a:hover,
+        .nav a.active {
+            color: #eef6ff;
+            background: rgba(59,130,246,0.14);
+            border-color: rgba(59,130,246,0.28);
+            box-shadow: none;
+        }
+
+        .side-card {
+            margin-top: 18px;
+            padding: 12px;
+            border-radius: var(--radius);
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+        }
+
+        .donut {
+            width: clamp(86px, 6.7vw, 118px);
+            height: clamp(86px, 6.7vw, 118px);
+            margin: 10px auto;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: conic-gradient(var(--red) 0 34deg, var(--orange) 34deg 126deg, var(--blue) 126deg 250deg, #64748b 250deg 360deg);
+            position: relative;
+        }
+
+        .donut::after {
+            content: "";
+            position: absolute;
+            inset: 13px;
+            border-radius: 50%;
+            background: #07111f;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+
+        .donut-value {
+            position: relative;
+            z-index: 1;
+            text-align: center;
+            font-size: 1.7rem;
+            font-weight: 900;
+        }
+
+        .donut-value span {
+            display: block;
+            color: var(--muted);
+            font-size: 0.65rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+
+        .mini-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(148,163,184,0.1);
+            color: #d4e1f1;
+            font-size: 0.86rem;
+        }
+
+        .mini-row:last-child {
+            border-bottom: 0;
+        }
+
+        .main {
+            padding: clamp(14px, 1.3vw, 24px);
+            min-width: 0;
+        }
+
+        .topline {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 18px;
+            margin-bottom: 16px;
+        }
+
+        .page-title {
+            margin: 0;
+            font-size: clamp(1.35rem, 2vw, 2rem);
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+        }
+
+        .analyst-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            color: #dbeafe;
+            font-weight: 800;
+        }
+
+        .summary-bar,
+        .attacker-switcher,
+        .kill-row,
+        .graph-card,
+        .profile-card,
+        .info-card {
+            background: linear-gradient(180deg, var(--panel), rgba(7, 17, 31, 0.9));
+            border: 1px solid rgba(125, 211, 252, 0.14);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            backdrop-filter: blur(14px);
+        }
+
+        .summary-bar {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(110px, 1fr)) auto;
+            gap: 10px;
+            padding: 12px 14px;
+            align-items: center;
+        }
+
+        .attacker-switcher {
+            display: flex;
+            justify-content: space-between;
+            align-items: end;
+            gap: 14px;
+            margin-top: 10px;
+            padding: 12px 14px;
+        }
+
+        .switcher-fields {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: end;
+        }
+
+        .field {
+            display: grid;
+            gap: 6px;
+        }
+
+        .field select {
+            min-width: 190px;
+            min-height: 42px;
+            border-radius: 12px;
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            background: rgba(2, 8, 18, 0.82);
+            color: var(--text);
+            padding: 0 12px;
+            font-weight: 800;
+        }
+
+        .summary-item {
+            display: grid;
+            gap: 4px;
+        }
+
+        .label {
+            color: var(--muted);
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            font-weight: 800;
+        }
+
+        .value {
+            color: #eef6ff;
+            font-weight: 850;
+            font-size: 0.98rem;
+        }
+
+        .risk-pill,
+        .node-risk {
+            display: inline-flex;
+            width: fit-content;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .risk-pill {
+            color: #fecaca;
+            background: rgba(239,68,68,0.15);
+            border: 1px solid rgba(239,68,68,0.35);
+        }
+
+        .export-btn {
+            border: 0;
+            color: white;
+            cursor: pointer;
+            border-radius: 13px;
+            padding: 12px 15px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #2563eb, #7c3aed);
+            box-shadow: 0 16px 34px rgba(37,99,235,0.26);
+        }
+
+        .kill-row {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 8px;
+            padding: 10px;
+            margin: 10px 0;
+        }
+
+        .phase-card {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            gap: 8px;
+            min-height: 68px;
+            padding: 10px;
+            border-radius: 15px;
+            background: rgba(255,255,255,0.035);
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+
+        .phase-card::before {
+            content: "";
+            position: absolute;
+            inset: auto 0 0;
+            height: 3px;
+            background: var(--phase-color);
+            box-shadow: 0 0 18px var(--phase-color);
+        }
+
+        .phase-icon {
+            width: 32px;
+            height: 32px;
+            display: grid;
+            place-items: center;
+            flex: 0 0 auto;
+            border-radius: 14px;
+            color: var(--phase-color);
+            background: color-mix(in srgb, var(--phase-color) 18%, transparent);
+        }
+
+        .phase-name {
+            color: #d8e7fb;
+            font-size: clamp(0.58rem, 0.58vw, 0.72rem);
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            line-height: 1.3;
+        }
+
+        .phase-count {
+            margin-top: 5px;
+            color: #ffffff;
+            font-weight: 850;
+        }
+
+        .content-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(260px, 18vw);
+            gap: 10px;
+            align-items: stretch;
+        }
+
+        .graph-card {
+            padding: clamp(12px, 1vw, 16px);
+            min-height: 0;
+            overflow: visible;
+        }
+
+        .section-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 13px;
+        }
+
+        .section-title {
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+
+        .section-note {
+            color: var(--muted);
+            font-size: 0.82rem;
+        }
+
+        .help-control {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .help-button {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 1px solid rgba(148,163,184,0.3);
+            background: rgba(15,23,42,0.72);
+            color: var(--text);
+            font-weight: 900;
+            line-height: 1;
+        }
+
+        .help-button:hover,
+        .help-button:focus {
+            border-color: rgba(56,189,248,0.75);
+            color: #ffffff;
+        }
+
+        .help-popover {
+            display: none;
+            position: absolute;
+            top: calc(100% + 8px);
+            right: 0;
+            z-index: 20;
+            width: min(360px, 78vw);
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(148,163,184,0.28);
+            background: #0f172a;
+            color: var(--muted);
+            font-size: 0.82rem;
+            line-height: 1.45;
+            box-shadow: 0 18px 44px rgba(0,0,0,0.42);
+        }
+
+        .help-control.open .help-popover {
+            display: block;
+        }
+
+
+        .graph-canvas {
+            position: relative;
+            width: 100%;
+            height: clamp(360px, 45vh, 620px);
+            min-width: 0;
+            border-radius: 18px;
+            background:
+                radial-gradient(circle at 18% 30%, rgba(56,189,248,0.08), transparent 23%),
+                radial-gradient(circle at 71% 36%, rgba(236,72,153,0.08), transparent 22%),
+                rgba(2, 8, 18, 0.48);
+            border: 1px solid rgba(148,163,184,0.08);
+            overflow: visible;
+        }
+
+        .graph-scroll {
+            overflow: visible;
+            padding: 18px 0 4px;
+        }
+
+        .path-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .path-line {
+            fill: none;
+            stroke: rgba(226, 232, 240, 0.7);
+            stroke-width: 2.4;
+            stroke-dasharray: 7 7;
+            filter: drop-shadow(0 0 10px rgba(56,189,248,0.25));
+        }
+
+        .node {
+            position: absolute;
+            left: var(--x);
+            top: var(--y);
+            width: clamp(54px, 4.2vw, 70px);
+            height: clamp(54px, 4.2vw, 70px);
+            transform: translate(-50%, -50%);
+            color: #eaf4ff;
+            border: 1px solid color-mix(in srgb, var(--node-color) 64%, rgba(255,255,255,0.08));
+            border-radius: 22px;
+            background: linear-gradient(180deg, rgba(15,23,42,0.94), rgba(2,8,18,0.92));
+            box-shadow: 0 0 24px color-mix(in srgb, var(--node-color) 30%, transparent);
+            cursor: pointer;
+            transition: 180ms ease;
+            overflow: visible;
+            display: grid;
+            place-items: center;
+            padding: 0;
+        }
+
+        .node:hover,
+        .node.active {
+            transform: translate(-50%, -50%) scale(1.04);
+            box-shadow: 0 0 34px color-mix(in srgb, var(--node-color) 50%, transparent);
+        }
+
+        .node.active {
+            outline: 2px solid color-mix(in srgb, var(--node-color) 80%, white);
+        }
+
+        .node-icon {
+            width: clamp(38px, 3vw, 48px);
+            height: clamp(38px, 3vw, 48px);
+            display: grid;
+            place-items: center;
+            flex: 0 0 auto;
+            border-radius: 18px;
+            background: color-mix(in srgb, var(--node-color) 18%, transparent);
+            color: var(--node-color);
+            border: 1px solid color-mix(in srgb, var(--node-color) 44%, transparent);
+            font-size: 1.15rem;
+            box-shadow: inset 0 0 18px color-mix(in srgb, var(--node-color) 12%, transparent);
+        }
+
+        .node-popover {
+            position: absolute;
+            z-index: 5;
+            left: 50%;
+            bottom: calc(100% + 12px);
+            width: 240px;
+            transform: translateX(-50%) translateY(8px);
+            padding: 12px;
+            border-radius: 15px;
+            text-align: left;
+            pointer-events: none;
+            opacity: 0;
+            background: linear-gradient(180deg, rgba(15,23,42,0.98), rgba(2,8,18,0.98));
+            border: 1px solid color-mix(in srgb, var(--node-color) 55%, rgba(255,255,255,0.08));
+            box-shadow: 0 18px 42px rgba(0,0,0,0.45), 0 0 24px color-mix(in srgb, var(--node-color) 28%, transparent);
+            transition: 160ms ease;
+        }
+
+        .node-popover::after {
+            content: "";
+            position: absolute;
+            left: 50%;
+            top: 100%;
+            width: 12px;
+            height: 12px;
+            transform: translate(-50%, -6px) rotate(45deg);
+            background: rgba(2,8,18,0.98);
+            border-right: 1px solid color-mix(in srgb, var(--node-color) 45%, rgba(255,255,255,0.08));
+            border-bottom: 1px solid color-mix(in srgb, var(--node-color) 45%, rgba(255,255,255,0.08));
+        }
+
+        .node.active .node-popover {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .node-label {
+            font-weight: 900;
+            font-size: 0.82rem;
+        }
+
+        .node-sub {
+            color: #a9bbd0;
+            font-size: 0.68rem;
+            margin-top: 2px;
+        }
+
+        .node-body {
+            padding-top: 9px;
+            display: grid;
+            gap: 5px;
+            color: #d8e6f7;
+            font-size: 0.72rem;
+        }
+
+        .node-risk.critical {
+            color: #fecaca;
+            background: rgba(239,68,68,0.13);
+        }
+
+        .node-risk.high {
+            color: #fed7aa;
+            background: rgba(249,115,22,0.13);
+        }
+
+        .node-risk.medium {
+            color: #bae6fd;
+            background: rgba(56,189,248,0.13);
+        }
+
+        .profile-card {
+            padding: 12px;
+            display: grid;
+            gap: 9px;
+        }
+
+        .profile-metric {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            padding-bottom: 7px;
+            border-bottom: 1px solid rgba(148,163,184,0.1);
+            font-size: 0.86rem;
+        }
+
+        .profile-metric span:first-child {
+            color: var(--muted);
+        }
+
+        .score-bar {
+            height: 10px;
+            border-radius: 999px;
+            overflow: hidden;
+            background: rgba(148,163,184,0.16);
+        }
+
+        .score-fill {
+            height: 100%;
+            width: 85%;
+            border-radius: inherit;
+            background: linear-gradient(90deg, var(--orange), var(--red));
+            box-shadow: 0 0 18px rgba(239,68,68,0.45);
+        }
+
+        .bar-row {
+            display: grid;
+            grid-template-columns: 1fr 84px 20px;
+            align-items: center;
+            gap: 8px;
+            margin: 8px 0;
+            font-size: 0.82rem;
+        }
+
+        .tiny-bar {
+            height: 7px;
+            border-radius: 999px;
+            overflow: hidden;
+            background: rgba(148,163,184,0.16);
+        }
+
+        .tiny-bar span {
+            display: block;
+            height: 100%;
+            width: var(--w);
+            border-radius: inherit;
+            background: linear-gradient(90deg, #334155, #60a5fa);
+        }
+
+        .bottom-grid {
+            display: grid;
+            grid-template-columns: 1.05fr 1.15fr 1.25fr;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .info-card {
+            padding: 12px;
+        }
+
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 110px 1fr;
+            gap: 10px;
+            font-size: 0.85rem;
+        }
+
+        .detail-grid div:nth-child(odd) {
+            color: var(--muted);
+        }
+
+        .payload-box {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 13px;
+            color: #dbeafe;
+            background: rgba(2,6,23,0.7);
+            border: 1px solid rgba(56,189,248,0.16);
+            font-family: "Cascadia Code", Consolas, monospace;
+            font-size: 0.82rem;
+            word-break: break-word;
+        }
+
+        .icon-list {
+            display: grid;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .icon-list li {
+            list-style: none;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            color: #dce8f7;
+            font-size: 0.88rem;
+            line-height: 1.45;
+        }
+
+        .icon-list i {
+            margin-top: 3px;
+            color: var(--green);
+        }
+
+        .recommendations i {
+            color: #93c5fd;
+        }
+
+        .mitre-card {
+            margin-top: 14px;
+            padding: 15px;
+            border-radius: var(--radius);
+            background: linear-gradient(180deg, var(--panel), rgba(7, 17, 31, 0.9));
+            border: 1px solid rgba(125, 211, 252, 0.14);
+            box-shadow: var(--shadow);
+        }
+
+        .mitre-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(148,163,184,0.1);
+            font-size: 0.84rem;
+        }
+
+        .mitre-row:last-child {
+            border-bottom: 0;
+        }
+
+        .mitre-row span:first-child {
+            color: #eaf2ff;
+            font-weight: 800;
+        }
+
+        .mitre-row span:last-child {
+            color: #a8b8cd;
+            text-align: right;
+        }
+
+        .attacker-queue {
+            max-height: 360px;
+            overflow-y: auto;
+            display: grid;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .queue-item {
+            width: 100%;
+            border: 1px solid rgba(148,163,184,0.14);
+            border-radius: 13px;
+            padding: 10px;
+            color: var(--text);
+            background: rgba(255,255,255,0.035);
+            text-align: left;
+            cursor: pointer;
+            transition: 160ms ease;
+        }
+
+        .queue-item:hover,
+        .queue-item.active {
+            border-color: rgba(56,189,248,0.45);
+            background: rgba(56,189,248,0.12);
+        }
+
+        .queue-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-weight: 900;
+        }
+
+        .queue-meta {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 6px;
+            color: var(--muted);
+            font-size: 0.76rem;
+        }
+
+        .queue-score,
+        .persona-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border-radius: 999px;
+            padding: 5px 8px;
+            font-size: 0.72rem;
+            font-weight: 900;
+        }
+
+        .queue-score {
+            color: #fecaca;
+            background: rgba(239,68,68,0.14);
+            border: 1px solid rgba(239,68,68,0.28);
+        }
+
+        .persona-pill {
+            color: #bae6fd;
+            background: rgba(56,189,248,0.12);
+            border: 1px solid rgba(56,189,248,0.22);
+        }
+
+        .graph-card {
+            position: relative;
+        }
+
+        .graph-hud {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(110px, 1fr));
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .hud-card {
+            border-radius: 13px;
+            padding: 9px 10px;
+            background: rgba(2,8,18,0.72);
+            border: 1px solid rgba(125,211,252,0.14);
+        }
+
+        .hud-value {
+            color: #ffffff;
+            font-size: 1.02rem;
+            font-weight: 900;
+        }
+
+        .node.benign {
+            opacity: 0.58;
+            filter: grayscale(0.75);
+        }
+
+        .node.threat {
+            box-shadow: 0 0 28px color-mix(in srgb, var(--node-color) 44%, transparent);
+        }
+
+        .empty-graph-state {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            text-align: center;
+            padding: 30px;
+            color: #a8b8cd;
+        }
+
+        .empty-graph-state.is-hidden {
+            display: none;
+        }
+
+        .forensic-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 30;
+            pointer-events: none;
+            opacity: 0;
+            background: rgba(2,6,23,0.68);
+            transition: opacity 180ms ease;
+        }
+
+        .forensic-backdrop.open {
+            pointer-events: auto;
+            opacity: 1;
+        }
+
+        .forensic-drawer {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            z-index: 31;
+            width: min(620px, calc(100vw - 28px));
+            max-height: 86vh;
+            overflow-y: auto;
+            padding: 18px;
+            transform: translate(-50%, -46%) scale(0.96);
+            opacity: 0;
+            transition: transform 210ms ease;
+            background: linear-gradient(180deg, rgba(7,17,31,0.98), rgba(2,8,18,0.98));
+            border: 1px solid rgba(125,211,252,0.22);
+            border-radius: 18px;
+            box-shadow: 0 24px 80px rgba(0,0,0,0.58), 0 0 34px rgba(168,85,247,0.14);
+            pointer-events: none;
+        }
+
+        .forensic-drawer.open {
+            transform: translate(-50%, -50%) scale(1);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .drawer-top {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            align-items: flex-start;
+            margin-bottom: 16px;
+        }
+
+        .drawer-close {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            border: 1px solid rgba(148,163,184,0.2);
+            color: var(--text);
+            background: rgba(255,255,255,0.04);
+            cursor: pointer;
+        }
+
+        .drawer-box {
+            border-radius: 14px;
+            padding: 12px;
+            margin-top: 10px;
+            background: rgba(255,255,255,0.035);
+            border: 1px solid rgba(255,255,255,0.07);
+        }
+
+        .drawer-box code {
+            white-space: pre-wrap;
+            word-break: break-word;
+            color: #dbeafe;
+        }
+
+        .drawer-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .detail-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .forensic-action {
+            width: 38px;
+            height: 38px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            border: 1px solid rgba(125,211,252,0.24);
+            color: #dbeafe;
+            background: rgba(56,189,248,0.10);
+            cursor: pointer;
+            transition: 160ms ease;
+        }
+
+        .forensic-action:hover:not(:disabled) {
+            color: #ffffff;
+            border-color: rgba(125,211,252,0.55);
+            box-shadow: 0 0 18px rgba(56,189,248,0.18);
+        }
+
+        .forensic-action:disabled {
+            opacity: 0.38;
+            cursor: not-allowed;
+        }
+
+        .journey-tray {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: var(--radius);
+            background: linear-gradient(180deg, var(--panel), rgba(7,17,31,0.9));
+            border: 1px solid rgba(125,211,252,0.14);
+            box-shadow: var(--shadow);
+            max-height: 360px;
+            overflow: hidden;
+        }
+
+        .tray-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+        }
+
+        .benign-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: #dbeafe;
+            font-size: 0.82rem;
+            font-weight: 800;
+        }
+
+        .stage-clusters {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(180px, 1fr));
+            gap: 8px;
+            overflow-x: auto;
+            overflow-y: auto;
+            max-height: 275px;
+            padding-bottom: 4px;
+        }
+
+        .stage-cluster {
+            min-height: 0;
+            max-height: 255px;
+            overflow-y: auto;
+            border-radius: 14px;
+            padding: 10px;
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.07);
+        }
+
+        .cluster-title {
+            color: #eaf4ff;
+            font-weight: 900;
+            font-size: 0.78rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .journey-step {
+            display: grid;
+            gap: 4px;
+            padding: 8px;
+            margin-bottom: 7px;
+            border-radius: 11px;
+            color: #eaf4ff;
+            background: rgba(239,68,68,0.1);
+            border: 1px solid rgba(239,68,68,0.18);
+            font-size: 0.78rem;
+        }
+
+        .journey-step.benign {
+            color: rgba(226,232,240,0.7);
+            background: rgba(148,163,184,0.07);
+            border-color: rgba(148,163,184,0.12);
+        }
+
+        @media (max-width: 1200px) {
+            .soc-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                position: relative;
+                height: auto;
+            }
+
+            .content-grid,
+            .bottom-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .graph-canvas {
+                height: clamp(360px, 52vh, 560px);
+            }
+
+            .summary-bar,
+            .kill-row,
+            .graph-hud,
+            .stage-clusters {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .attacker-switcher {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
+
+        @media (max-width: 680px) {
+            .main {
+                padding: 18px 14px;
+            }
+
+            .summary-bar,
+            .kill-row,
+            .graph-hud,
+            .stage-clusters {
+                grid-template-columns: 1fr;
+            }
+
+            .graph-canvas {
+                height: 430px;
+            }
+
+            .node-popover {
+                width: min(220px, 78vw);
+            }
+
+            .switcher-fields,
+            .field,
+            .field select,
+            .export-btn {
+                width: 100%;
+            }
+
+            .topline {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="soc-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark"><i class="fa-solid fa-shield-halved"></i></div>
+            <div>
+                <div class="brand-title">SOC</div>
+                <div class="brand-subtitle">Sentinel Watcher</div>
+            </div>
+        </div>
+
+        <nav class="nav" aria-label="SOC navigation">
+            <a href="{{ url_for('overview', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-gauge-high"></i> Overview</a>
+            <a href="{{ url_for('live_monitor', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-wave-square"></i> Live Monitor</a>
+            <a href="{{ url_for('analytics', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-chart-pie"></i> Attack Analytics</a>
+            <a class="active" href="{{ url_for('attack_path') }}"><i class="fa-solid fa-route"></i> Attack Path</a>
+            <a href="{{ url_for('threat_intel', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-shield-halved"></i> Threat Intel</a>
+            <a href="{{ url_for('geo_view', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-earth-asia"></i> Geo View</a>
+            <a href="{{ url_for('reports_center') }}"><i class="fa-solid fa-file-shield"></i> Reports</a>
+            <a href="{{ url_for('auth_abuse', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-key"></i> Auth Abuse</a>
+            <a href="{{ url_for('malware_uploads', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-bug"></i> Malware & Uploads</a>
+            <a href="{{ url_for('sessions', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-diagram-project"></i> Session Correlation</a>
+        </nav>
+
+        <div class="side-card">
+            <div class="section-title">Attacker Queue</div>
+            <div class="section-note">High-risk actors from current logs</div>
+            <div class="attacker-queue" id="attackerQueue">
+                {% for attacker in attack_path.attacker_queue %}
+                <button class="queue-item {% if attacker.ip == attack_path.attacker.ip %}active{% endif %}"
+                        type="button"
+                        data-ip="{{ attacker.ip }}">
+                    <div class="queue-top">
+                        <span><span class="country-flag" data-country-code="{{ attacker.country_code }}"></span> {{ attacker.ip }}</span>
+                        <span class="queue-score">{{ attacker.risk_score }}</span>
+                    </div>
+                    <div class="queue-meta">
+                        <span>{{ attacker.persona }}</span>
+                        {% if attacker.cross_channel %}
+                        <span title="Cross-Channel Actor"><i class="fa-solid fa-link"></i> Web + SSH</span>
+                        {% endif %}
+                    </div>
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="side-card">
+            <div class="section-title">Risk Overview</div>
+            <div class="donut">
+                <div class="donut-value">{{ attack_path.severity.total }}<span>Total Events</span></div>
+            </div>
+            <div class="mini-row"><span style="color: var(--red);">Critical</span><strong>{{ attack_path.severity.critical }}</strong></div>
+            <div class="mini-row"><span style="color: var(--orange);">High</span><strong>{{ attack_path.severity.high }}</strong></div>
+            <div class="mini-row"><span style="color: var(--blue);">Medium</span><strong>{{ attack_path.severity.medium }}</strong></div>
+            <div class="mini-row"><span style="color: #94a3b8;">Low</span><strong>{{ attack_path.severity.low }}</strong></div>
+        </div>
+
+        <div class="side-card">
+            <div class="section-title">Top Attack Types</div>
+            {% for item in attack_path.attack_types %}
+            <div class="mini-row"><span>{{ item.label }}</span><strong>{{ item.percent }}%</strong></div>
+            {% endfor %}
+        </div>
+    </aside>
+
+    <main class="main">
+        <div class="topline">
+            <h1 class="page-title">Attacker Profiling & Attack Path View</h1>
+            <div class="analyst-pill"><i class="fa-regular fa-circle-user"></i> Analyst</div>
+        </div>
+
+        <section class="summary-bar" aria-label="Selected attacker summary">
+            <div class="summary-item">
+                <span class="label">Attacker IP</span>
+                <span class="value" id="summary-ip">{{ attack_path.attacker.ip }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Risk Level</span>
+                <span class="risk-pill" id="summary-risk"><i class="fa-solid fa-triangle-exclamation"></i>{{ attack_path.attacker.risk_level }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">First Seen</span>
+                <span class="value" id="summary-first">{{ attack_path.attacker.first_seen }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Last Seen</span>
+                <span class="value" id="summary-last">{{ attack_path.attacker.last_seen }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Total / Systems</span>
+                <span class="value" id="summary-total">{{ attack_path.attacker.total_events }} events / {{ attack_path.attacker.systems_touched }} systems</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Persona</span>
+                <span class="persona-pill" id="persona-pill">{{ attack_path.attacker.persona }}</span>
+            </div>
+            <a class="export-btn" href="{{ url_for('download_executive_report') }}"><i class="fa-solid fa-download"></i> Export Report</a>
+        </section>
+
+        <form class="attacker-switcher" method="GET">
+            <div>
+                <div class="section-title">Real Log Correlation</div>
+                <div class="section-note">The graph is generated from current SOC logs, grouped by attacker IP and filtered by the controls below.</div>
+            </div>
+            <div class="switcher-fields">
+                <div class="field">
+                    <label class="label" for="focus_ip">Attacker</label>
+                    <select id="focus_ip" name="focus_ip">
+                        <option value="">Highest-risk attacker</option>
+                        {% for attacker in attack_path.available_attackers %}
+                        <option value="{{ attacker.ip }}" {% if attacker.ip == attack_path.attacker.ip %}selected{% endif %}>{{ attacker.ip }} | {{ attacker.count }} events</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label class="label" for="time_range">Time Range</label>
+                    <select id="time_range" name="time_range">
+                        <option value="1h" {% if filters.time_range == '1h' %}selected{% endif %}>Last 1 Hour</option>
+                        <option value="24h" {% if filters.time_range == '24h' %}selected{% endif %}>Last 24 Hours</option>
+                        <option value="7d" {% if filters.time_range == '7d' %}selected{% endif %}>Last 7 Days</option>
+                        <option value="30d" {% if filters.time_range == '30d' %}selected{% endif %}>Last 30 Days</option>
+                        <option value="90d" {% if filters.time_range == '90d' %}selected{% endif %}>Last 90 Days</option>
+                    </select>
+                </div>
+                <button class="export-btn" type="submit"><i class="fa-solid fa-filter"></i> Apply</button>
+            </div>
+        </form>
+
+        <section class="kill-row" id="killRow" aria-label="Attack kill chain summary">
+            {% for phase in attack_path.phases %}
+            <article class="phase-card" data-phase-color="{{ phase.color }}">
+                <div class="phase-icon"><i class="fa-solid {{ phase.icon }}"></i></div>
+                <div>
+                    <div class="phase-name">{{ loop.index }} {{ phase.name }}</div>
+                    <div class="phase-count" data-phase-count="{{ phase.name }}">{{ phase.count }} Events</div>
+                </div>
+            </article>
+            {% endfor %}
+        </section>
+
+        <div class="content-grid">
+            <section class="graph-card">
+                <div class="section-head">
+                    <div>
+                        <div class="section-title">Attack Path Timeline</div>
+                    </div>
+                    <div class="help-control" id="attackPathHelp">
+                        <button class="help-button" type="button" aria-expanded="false" aria-controls="attackPathHelpText" aria-label="Show Attack Path information">?</button>
+                        <div class="help-popover" id="attackPathHelpText">Correlated actions from the same attacker IP/session across web honeypot, Cowrie SSH, and simulated internal assets.</div>
+                    </div>
+                </div>
+
+                <div class="graph-hud" aria-label="Investigation KPIs">
+                    <div class="hud-card">
+                        <div class="label">Campaigns</div>
+                        <div class="hud-value" id="hud-campaigns">{{ attack_path.campaign_metrics.total_campaigns }}</div>
+                    </div>
+                    <div class="hud-card">
+                        <div class="label">Payloads</div>
+                        <div class="hud-value" id="hud-payloads">{{ attack_path.campaign_metrics.payloads_detected }}</div>
+                    </div>
+                    <div class="hud-card">
+                        <div class="label">Cross-Channel</div>
+                        <div class="hud-value" id="hud-cross-channel">{{ attack_path.campaign_metrics.cross_channel_actors }}</div>
+                    </div>
+                    <div class="hud-card">
+                        <div class="label">Kill-Chain</div>
+                        <div class="hud-value" id="hud-progress">{{ attack_path.campaign_metrics.kill_chain_progress }}%</div>
+                    </div>
+                </div>
+
+                <div class="graph-scroll">
+                    <div class="graph-canvas" id="graphCanvas">
+                        <svg class="path-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                            <polyline class="path-line" id="pathLine" points="{{ attack_path.edge_points }}"></polyline>
+                        </svg>
+                        <div id="emptyGraphState" class="empty-graph-state {% if attack_path.has_data %}is-hidden{% endif %}">
+                            <div>
+                                <div style="font-size: 1.25rem; font-weight: 900; color: #eaf4ff;">No matching log events</div>
+                                <div style="margin-top: 8px;">Adjust the SOC filters or provide/import logs for the selected attacker profile.</div>
+                            </div>
+                        </div>
+                        {% for node in attack_path.nodes %}
+                        <button class="node {% if node.is_benign %}benign{% else %}threat{% endif %}"
+                                type="button"
+                                data-node-id="{{ node.id }}"
+                                data-node-x="{{ node.x }}"
+                                data-node-y="{{ node.y }}"
+                                data-node-color="{{ node.color }}"
+                                title="{{ node.label }} | {{ node.attack_type }}"
+                                aria-label="{{ node.label }} {{ node.attack_type }}">
+                            <div class="node-icon"><i class="fa-solid {{ node.icon }}"></i></div>
+                            <div class="node-popover">
+                                <div class="node-label">{{ node.label }}</div>
+                                <div class="node-sub">{{ node.subtitle }}</div>
+                                <div class="node-body">
+                                    <span>{{ node.timestamp }} | {{ node.attack_type }}</span>
+                                    <span>{{ node.payload }}</span>
+                                    <span class="node-risk {{ node.risk | lower }}">{{ node.risk }}</span>
+                                </div>
+                            </div>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            <aside>
+                <section class="profile-card">
+                    <div class="section-title">Attacker Profile</div>
+                    <div class="profile-metric"><span>IP Address</span><strong id="profile-ip">{{ attack_path.attacker.ip }}</strong></div>
+                    <div class="profile-metric"><span>Persona</span><strong id="profile-persona">{{ attack_path.attacker.persona }}</strong></div>
+                    <div class="profile-metric"><span>Source Type</span><strong id="profile-source">{{ attack_path.attacker.source_type }}</strong></div>
+                    <div class="profile-metric"><span>First Seen</span><strong id="profile-first">{{ attack_path.attacker.first_seen }}</strong></div>
+                    <div class="profile-metric"><span>Last Seen</span><strong id="profile-last">{{ attack_path.attacker.last_seen }}</strong></div>
+                    <div class="profile-metric"><span>Total Events</span><strong id="profile-total">{{ attack_path.attacker.total_events }}</strong></div>
+                    <div class="profile-metric"><span>Geolocation</span><strong id="profile-geo">{{ attack_path.attacker.geolocation }}</strong></div>
+                    <div class="profile-metric"><span>ASN / ISP</span><strong id="profile-asn">{{ attack_path.attacker.asn }}</strong></div>
+                    <div class="profile-metric"><span>Threat Intel</span><strong id="profile-ti">{{ attack_path.attacker.threat_intel_score }}</strong></div>
+                    <div>
+                        <div class="profile-metric"><span>Risk Score</span><strong id="profile-score">{{ attack_path.attacker.risk_score }} / 100</strong></div>
+                        <div class="score-bar"><div class="score-fill" id="profile-score-fill" data-score="{{ attack_path.attacker.risk_score }}"></div></div>
+                    </div>
+                </section>
+
+                <section class="profile-card" style="margin-top: 14px;">
+                    <div class="section-title">Top Commands</div>
+                    <div id="topCommandsList">
+                    {% if not attack_path.top_commands %}
+                    <div class="section-note" style="margin-top: 10px;">No SSH command payloads found for this attacker.</div>
+                    {% endif %}
+                    {% for command in attack_path.top_commands %}
+                    <div class="bar-row">
+                        <span>{{ command.label }}</span>
+                        <div class="tiny-bar"><span data-bar-width="{{ command.count * 14 }}"></span></div>
+                        <strong>{{ command.count }}</strong>
+                    </div>
+                    {% endfor %}
+                    </div>
+                </section>
+
+                <section class="profile-card" style="margin-top: 14px;">
+                    <div class="section-title">Top Endpoints</div>
+                    <div id="topEndpointsList">
+                    {% if not attack_path.top_endpoints %}
+                    <div class="section-note" style="margin-top: 10px;">No web endpoints found for this attacker.</div>
+                    {% endif %}
+                    {% for endpoint in attack_path.top_endpoints %}
+                    <div class="bar-row">
+                        <span>{{ endpoint.label }}</span>
+                        <div class="tiny-bar"><span data-bar-width="{{ endpoint.count * 10 }}"></span></div>
+                        <strong>{{ endpoint.count }}</strong>
+                    </div>
+                    {% endfor %}
+                    </div>
+                </section>
+            </aside>
+        </div>
+
+        <div class="bottom-grid">
+            <section class="info-card">
+                <div class="detail-card-head">
+                    <div class="section-title">Event Details</div>
+                    <button class="forensic-action"
+                            type="button"
+                            id="openForensicInspector"
+                            title="Open forensic inspector"
+                            aria-label="Open forensic inspector"
+                            disabled>
+                        <i class="fa-solid fa-magnifying-glass-chart"></i>
+                    </button>
+                </div>
+                <div class="section-note" style="margin-top: 13px;">Select a node to inspect evidence.</div>
+                <div class="detail-grid" style="margin-top: 13px;">
+                    <div>Time</div><strong id="detail-time">-</strong>
+                    <div>Source</div><strong id="detail-source">-</strong>
+                    <div>Attack Type</div><strong id="detail-type">-</strong>
+                    <div>Risk Score</div><strong id="detail-risk">-</strong>
+                    <div>Raw Log ID</div><strong id="detail-log">-</strong>
+                    <div>Session ID</div><strong id="detail-session">-</strong>
+                </div>
+                <div class="payload-box" id="detail-payload">Select a node to inspect evidence.</div>
+            </section>
+
+            <section class="info-card">
+                <div class="section-title">Attack Insights</div>
+                <ul class="icon-list" id="insightsList">
+                    {% for insight in attack_path.insights %}
+                    <li><i class="fa-solid fa-circle-nodes"></i><span>{{ insight }}</span></li>
+                    {% endfor %}
+                </ul>
+            </section>
+
+            <section class="info-card">
+                <div class="section-title">Recommendations</div>
+                <ul class="icon-list recommendations" id="recommendationsList">
+                    {% for recommendation in attack_path.recommendations %}
+                    <li><i class="fa-solid fa-square-check"></i><span>{{ recommendation }}</span></li>
+                    {% endfor %}
+                </ul>
+            </section>
+        </div>
+
+        <section class="journey-tray" aria-label="Narrative journey">
+            <div class="tray-head">
+                <div>
+                    <div class="section-title">Narrative Journey</div>
+                    <div class="section-note">Progressive disclosure grouped by stage clusters</div>
+                </div>
+                <label class="benign-toggle">
+                    <input type="checkbox" id="includeBenignToggle">
+                    Include Benign Traffic
+                </label>
+            </div>
+            <div class="stage-clusters" id="stageClusters"></div>
+        </section>
+
+        <section class="mitre-card">
+            <div class="section-head">
+                <div class="section-title">MITRE ATT&CK Mapping</div>
+                <div class="section-note">Detected activities mapped to tactics and techniques</div>
+            </div>
+            <div id="mitreRows">
+            {% for row in attack_path.mitre %}
+            <div class="mitre-row">
+                <span>{{ row.tactic }}</span>
+                <span>{{ row.technique }}</span>
+            </div>
+            {% endfor %}
+            {% if not attack_path.mitre %}
+            <div class="section-note">No MITRE mapping is available until real events are present.</div>
+            {% endif %}
+            </div>
+        </section>
+    </main>
+</div>
+
+<div class="forensic-backdrop" id="forensicBackdrop"></div>
+<aside class="forensic-drawer" id="forensicDrawer" aria-live="polite">
+    <div class="drawer-top">
+        <div>
+            <div class="label">Forensic Inspector</div>
+            <h2 class="value" id="drawer-title" style="margin: 6px 0 0;">Select an event</h2>
+        </div>
+        <button class="drawer-close" type="button" id="drawerClose" aria-label="Close forensic inspector">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+    </div>
+    <div class="drawer-box">
+        <div class="label">Raw Payload</div>
+        <code id="drawer-payload">No payload selected.</code>
+    </div>
+    <div class="drawer-meta-grid">
+        <div class="drawer-box">
+            <div class="label">Time</div>
+            <div id="drawer-time">N/A</div>
+        </div>
+        <div class="drawer-box">
+            <div class="label">Attack / Source</div>
+            <div id="drawer-source">N/A</div>
+        </div>
+        <div class="drawer-box">
+            <div class="label">Risk</div>
+            <div id="drawer-risk">N/A</div>
+        </div>
+        <div class="drawer-box">
+            <div class="label">Session / Log</div>
+            <div id="drawer-session">N/A</div>
+        </div>
+    </div>
+    <div class="drawer-box">
+        <div class="label">MITRE ATT&CK</div>
+        <div id="drawer-mitre">N/A</div>
+    </div>
+    <div class="drawer-box">
+        <div class="label">CWE ID</div>
+        <div id="drawer-cwe">N/A</div>
+    </div>
+    <div class="drawer-box">
+        <div class="label">Running Risk</div>
+        <div id="drawer-running-risk">N/A</div>
+    </div>
+    <div class="drawer-box">
+        <div class="label">Remediation Advice</div>
+        <div id="drawer-remediation">Select an event node to inspect recommended action.</div>
+    </div>
+</aside>
+
+<script id="attackPathPayload" type="application/json">{{ attack_path | tojson }}</script>
+<span id="attackPathApiEndpoint" data-url="{{ url_for('api_attack_path_investigation') }}" hidden></span>
+<script>
+    const attackPathPayload = document.getElementById("attackPathPayload");
+    let attackPathData = JSON.parse(attackPathPayload?.textContent || "{}");
+    let attackNodes = (attackPathData.nodes || []).map((node) => ({ ...node, id: String(node.id) }));
+    let selectedNode = null;
+    const apiEndpoint = document.getElementById("attackPathApiEndpoint")?.dataset.url || "";
+    const graphCanvas = document.getElementById("graphCanvas");
+    const pathLine = document.getElementById("pathLine");
+    const emptyGraphState = document.getElementById("emptyGraphState");
+    const includeBenignToggle = document.getElementById("includeBenignToggle");
+    const forensicDrawer = document.getElementById("forensicDrawer");
+    const forensicBackdrop = document.getElementById("forensicBackdrop");
+    const drawerClose = document.getElementById("drawerClose");
+    const openForensicInspector = document.getElementById("openForensicInspector");
+    const detailFields = {
+        time: document.getElementById("detail-time"),
+        source: document.getElementById("detail-source"),
+        type: document.getElementById("detail-type"),
+        risk: document.getElementById("detail-risk"),
+        log: document.getElementById("detail-log"),
+        session: document.getElementById("detail-session"),
+        payload: document.getElementById("detail-payload")
+    };
+    const drawerFields = {
+        title: document.getElementById("drawer-title"),
+        payload: document.getElementById("drawer-payload"),
+        time: document.getElementById("drawer-time"),
+        source: document.getElementById("drawer-source"),
+        risk: document.getElementById("drawer-risk"),
+        session: document.getElementById("drawer-session"),
+        mitre: document.getElementById("drawer-mitre"),
+        cwe: document.getElementById("drawer-cwe"),
+        runningRisk: document.getElementById("drawer-running-risk"),
+        remediation: document.getElementById("drawer-remediation")
+    };
+
+    function escapeHtml(value) {
+        return String(value ?? "")
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#039;");
+    }
+
+    function countryFlag(countryCode) {
+        const code = String(countryCode || "").trim().toUpperCase();
+        if (!/^[A-Z]{2}$/.test(code)) {
+            return "";
+        }
+        return String.fromCodePoint(...[...code].map((char) => 127397 + char.charCodeAt(0)));
+    }
+
+    function setText(id, value) {
+        const element = document.getElementById(id);
+        if (element) {
+            element.textContent = value;
+        }
+    }
+
+    function clearDetails() {
+        selectedNode = null;
+        detailFields.time.textContent = "-";
+        detailFields.source.textContent = "-";
+        detailFields.type.textContent = "-";
+        detailFields.risk.textContent = "-";
+        detailFields.log.textContent = "-";
+        detailFields.session.textContent = "-";
+        detailFields.payload.textContent = "Select a node to inspect evidence.";
+        if (openForensicInspector) {
+            openForensicInspector.disabled = true;
+        }
+    }
+
+    function closeDrawer() {
+        forensicDrawer.classList.remove("open");
+        forensicBackdrop.classList.remove("open");
+    }
+
+    function openDrawer(node) {
+        const eventDetail = (attackPathData.timeline_events || []).find((event) => String(event.id) === String(node.log_id)) || {};
+        drawerFields.title.textContent = `${node.phase} | ${node.attack_type}`;
+        drawerFields.payload.textContent = node.payload || eventDetail.payload || "No payload captured.";
+        drawerFields.time.textContent = node.timestamp || eventDetail.timestamp || "N/A";
+        drawerFields.source.textContent = `${node.attack_type || eventDetail.attack_type || "Unknown"} | ${node.source || eventDetail.source || "Unknown"}`;
+        drawerFields.risk.textContent = `${node.risk_score || eventDetail.risk_score || 0}/100 (${node.risk || eventDetail.risk_level || "LOW"})`;
+        drawerFields.session.textContent = `${node.session_id || eventDetail.session_id || "N/A"} | ${node.log_id || eventDetail.id || "N/A"}`;
+        drawerFields.mitre.textContent = node.mitre_technique || eventDetail.mitre_technique || "N/A";
+        drawerFields.cwe.textContent = node.cwe_id || eventDetail.cwe_id || "N/A";
+        drawerFields.runningRisk.textContent = eventDetail.running_risk_score !== undefined
+            ? `${eventDetail.running_risk_score}/100 after this event`
+            : `${node.risk_score || 0}/100 event score`;
+        drawerFields.remediation.textContent = node.remediation || eventDetail.remediation || "Review source logs and correlate nearby activity.";
+        forensicDrawer.classList.add("open");
+        forensicBackdrop.classList.add("open");
+    }
+
+    function selectNode(button) {
+        const nodeId = String(button.dataset.nodeId);
+        const isActive = button.classList.contains("active");
+
+        if (isActive) {
+            document.querySelectorAll(".node").forEach((button) => button.classList.remove("active"));
+            clearDetails();
+            button.blur();
+            return;
+        }
+
+        const node = attackNodes.find((item) => String(item.id) === nodeId);
+        if (!node) {
+            return;
+        }
+
+        document.querySelectorAll(".node").forEach((button) => {
+            button.classList.toggle("active", button.dataset.nodeId === nodeId);
+        });
+
+        detailFields.time.textContent = node.timestamp;
+        detailFields.source.textContent = `${node.source} | ${node.system}`;
+        detailFields.type.textContent = `${node.phase} | ${node.attack_type}`;
+        detailFields.risk.textContent = `${node.risk_score} / 100 (${node.risk})`;
+        detailFields.log.textContent = node.log_id;
+        detailFields.session.textContent = node.session_id;
+        detailFields.payload.textContent = node.payload;
+        selectedNode = node;
+        if (openForensicInspector) {
+            openForensicInspector.disabled = false;
+        }
+    }
+
+    function bindNodeButtons() {
+        document.querySelectorAll(".node").forEach((button) => {
+            button.addEventListener("click", (event) => {
+                event.stopPropagation();
+                selectNode(button);
+            });
+        });
+    }
+
+    function renderGraph() {
+        attackNodes = (attackPathData.nodes || []).map((node) => ({ ...node, id: String(node.id) }));
+        pathLine.setAttribute("points", attackPathData.edge_points || "");
+        emptyGraphState.style.display = attackPathData.has_data ? "none" : "grid";
+        graphCanvas.querySelectorAll(".node").forEach((node) => node.remove());
+
+        attackNodes.forEach((node) => {
+            const button = document.createElement("button");
+            button.className = `node ${node.is_benign ? "benign" : "threat"}`;
+            button.type = "button";
+            button.dataset.nodeId = node.id;
+            button.title = `${node.label} | ${node.attack_type}`;
+            button.setAttribute("aria-label", `${node.label} ${node.attack_type}`);
+            button.style.setProperty("--x", `${node.x}%`);
+            button.style.setProperty("--y", `${node.y}%`);
+            button.style.setProperty("--node-color", node.color || "#38bdf8");
+            button.innerHTML = `
+                <div class="node-icon"><i class="fa-solid ${escapeHtml(node.icon || "fa-circle-nodes")}"></i></div>
+                <div class="node-popover">
+                    <div class="node-label">${escapeHtml(node.label)}</div>
+                    <div class="node-sub">${escapeHtml(node.subtitle)}</div>
+                    <div class="node-body">
+                        <span>${escapeHtml(node.timestamp)} | ${escapeHtml(node.attack_type)}</span>
+                        <span>${escapeHtml(node.payload)}</span>
+                        <span class="node-risk ${escapeHtml(String(node.risk || "").toLowerCase())}">${escapeHtml(node.risk)}</span>
+                    </div>
+                </div>
+            `;
+            graphCanvas.appendChild(button);
+        });
+        bindNodeButtons();
+    }
+
+    function renderAttackerQueue() {
+        const queue = document.getElementById("attackerQueue");
+        const select = document.getElementById("focus_ip");
+        const selectedIp = attackPathData.attacker?.ip || "";
+        if (select) {
+            select.innerHTML = '<option value="">Highest-risk attacker</option>' + (attackPathData.available_attackers || []).map((attacker) => `
+                <option value="${escapeHtml(attacker.ip)}" ${attacker.ip === selectedIp ? "selected" : ""}>${escapeHtml(attacker.ip)} | ${escapeHtml(attacker.count)} events</option>
+            `).join("");
+        }
+        queue.innerHTML = (attackPathData.attacker_queue || []).map((attacker) => `
+            <button class="queue-item ${attacker.ip === selectedIp ? "active" : ""}" type="button" data-ip="${escapeHtml(attacker.ip)}">
+                <div class="queue-top">
+                    <span><span>${countryFlag(attacker.country_code)}</span> ${escapeHtml(attacker.ip)}</span>
+                    <span class="queue-score">${escapeHtml(attacker.risk_score)}</span>
+                </div>
+                <div class="queue-meta">
+                    <span>${escapeHtml(attacker.persona)}</span>
+                    ${attacker.cross_channel ? '<span title="Cross-Channel Actor"><i class="fa-solid fa-link"></i> Web + SSH</span>' : ""}
+                </div>
+            </button>
+        `).join("");
+        queue.querySelectorAll(".queue-item").forEach((button) => {
+            button.addEventListener("click", () => loadAttacker(button.dataset.ip));
+        });
+    }
+
+    function renderSummary() {
+        const attacker = attackPathData.attacker || {};
+        setText("summary-ip", attacker.ip || "No attacker selected");
+        setText("summary-risk", attacker.risk_level || "No Risk");
+        setText("summary-first", attacker.first_seen || "N/A");
+        setText("summary-last", attacker.last_seen || "N/A");
+        setText("summary-total", `${attacker.total_events || 0} events / ${attacker.systems_touched || 0} systems`);
+        setText("persona-pill", attacker.persona || "Unknown Persona");
+
+        setText("profile-ip", attacker.ip || "No attacker selected");
+        setText("profile-persona", attacker.persona || "Unknown");
+        setText("profile-source", attacker.source_type || "N/A");
+        setText("profile-first", attacker.first_seen || "N/A");
+        setText("profile-last", attacker.last_seen || "N/A");
+        setText("profile-total", attacker.total_events || 0);
+        setText("profile-geo", attacker.geolocation || "Unknown");
+        setText("profile-asn", attacker.asn || "N/A");
+        setText("profile-ti", attacker.threat_intel_score || "0/100");
+        setText("profile-score", `${attacker.risk_score || 0} / 100`);
+        const scoreFill = document.getElementById("profile-score-fill");
+        if (scoreFill) {
+            scoreFill.style.width = `${Math.min(Number(attacker.risk_score || 0), 100)}%`;
+        }
+    }
+
+    function renderHudAndPhases() {
+        const metrics = attackPathData.campaign_metrics || {};
+        setText("hud-campaigns", metrics.total_campaigns || 0);
+        setText("hud-payloads", metrics.payloads_detected || 0);
+        setText("hud-cross-channel", metrics.cross_channel_actors || 0);
+        setText("hud-progress", `${metrics.kill_chain_progress || 0}%`);
+        (attackPathData.phases || []).forEach((phase) => {
+            const count = Array.from(document.querySelectorAll("[data-phase-count]"))
+                .find((element) => element.dataset.phaseCount === phase.name);
+            if (count) {
+                count.textContent = `${phase.count || 0} Events`;
+            }
+        });
+    }
+
+    function renderBars(containerId, items, emptyText, multiplier) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        if (!items || !items.length) {
+            container.innerHTML = `<div class="section-note" style="margin-top: 10px;">${escapeHtml(emptyText)}</div>`;
+            return;
+        }
+        container.innerHTML = items.map((item) => `
+            <div class="bar-row">
+                <span>${escapeHtml(item.label)}</span>
+                <div class="tiny-bar"><span style="--w: ${Math.min(Number(item.count || 0) * multiplier, 100)}%;"></span></div>
+                <strong>${escapeHtml(item.count)}</strong>
+            </div>
+        `).join("");
+    }
+
+    function renderList(containerId, items, iconClass) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        container.innerHTML = (items || []).map((item) => `<li><i class="fa-solid ${iconClass}"></i><span>${escapeHtml(item)}</span></li>`).join("");
+    }
+
+    function renderMitre() {
+        const container = document.getElementById("mitreRows");
+        const rows = attackPathData.mitre || [];
+        if (!rows.length) {
+            container.innerHTML = '<div class="section-note">No MITRE mapping is available until real events are present.</div>';
+            return;
+        }
+        container.innerHTML = rows.map((row) => `
+            <div class="mitre-row">
+                <span>${escapeHtml(row.tactic)}</span>
+                <span>${escapeHtml(row.technique)}</span>
+            </div>
+        `).join("");
+    }
+
+    function renderJourney() {
+        const container = document.getElementById("stageClusters");
+        const includeBenign = includeBenignToggle.checked;
+        const events = includeBenign ? (attackPathData.timeline_events || []) : (attackPathData.threat_timeline_events || []);
+        const stageOrder = ["NORMAL", "RECON", "INTRUSION", "LATERAL", "ACTIONS", "UNKNOWN"];
+        const stageLabels = {
+            NORMAL: "Benign",
+            RECON: "Recon",
+            INTRUSION: "Intrusion",
+            LATERAL: "Lateral",
+            ACTIONS: "Actions",
+            UNKNOWN: "Unknown"
+        };
+        const grouped = Object.fromEntries(stageOrder.map((stage) => [stage, []]));
+        events.forEach((event) => {
+            const stage = event.stage || "";
+            if (!stage) {
+                return;
+            }
+            const normalizedStage = stageOrder.includes(stage) ? stage : "UNKNOWN";
+            grouped[normalizedStage].push(event);
+        });
+        container.innerHTML = stageOrder.map((stage) => `
+            <section class="stage-cluster">
+                <div class="cluster-title">${stageLabels[stage]} (${grouped[stage].length})</div>
+                ${grouped[stage].map((event) => `
+                    <article class="journey-step ${event.classification_label === "Informational" ? "benign" : ""}">
+                        <strong>${escapeHtml(event.attack_type)}</strong>
+                        <span>${escapeHtml(event.timestamp)} | ${escapeHtml(event.source)} | Risk ${escapeHtml(event.running_risk_score)}/100</span>
+                        <span>${escapeHtml(event.payload).slice(0, 110)}</span>
+                    </article>
+                `).join("") || '<div class="section-note">No events.</div>'}
+            </section>
+        `).join("");
+    }
+
+    function renderInvestigation(data) {
+        attackPathData = data;
+        renderSummary();
+        renderHudAndPhases();
+        renderAttackerQueue();
+        renderGraph();
+        renderBars("topCommandsList", attackPathData.top_commands, "No SSH command payloads found for this attacker.", 14);
+        renderBars("topEndpointsList", attackPathData.top_endpoints, "No web endpoints found for this attacker.", 10);
+        renderList("insightsList", attackPathData.insights, "fa-circle-nodes");
+        renderList("recommendationsList", attackPathData.recommendations, "fa-square-check");
+        renderMitre();
+        renderJourney();
+        clearDetails();
+        closeDrawer();
+    }
+
+    async function loadAttacker(ip) {
+        const url = new URL(apiEndpoint, window.location.origin);
+        const current = new URL(window.location.href);
+        ["time_range", "source", "attack_type", "risk"].forEach((key) => {
+            if (current.searchParams.has(key)) {
+                url.searchParams.set(key, current.searchParams.get(key));
+            }
+        });
+        const timeRange = document.getElementById("time_range");
+        if (timeRange?.value) {
+            url.searchParams.set("time_range", timeRange.value);
+        }
+        if (ip) {
+            url.searchParams.set("focus_ip", ip);
+        }
+
+        const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
+        if (!response.ok) {
+            throw new Error(`Attack Path API returned ${response.status}`);
+        }
+        const payload = await response.json();
+        renderInvestigation(payload.story);
+
+        const nextUrl = new URL(window.location.href);
+        if (ip) {
+            nextUrl.searchParams.set("focus_ip", ip);
+        } else {
+            nextUrl.searchParams.delete("focus_ip");
+        }
+        const selectedTimeRange = document.getElementById("time_range");
+        if (selectedTimeRange?.value) {
+            nextUrl.searchParams.set("time_range", selectedTimeRange.value);
+        }
+        window.history.replaceState({}, "", nextUrl);
+    }
+
+    document.getElementById("attackerQueue")?.querySelectorAll(".queue-item").forEach((button) => {
+        button.addEventListener("click", () => loadAttacker(button.dataset.ip));
+    });
+
+    document.getElementById("focus_ip")?.addEventListener("change", (event) => {
+        loadAttacker(event.target.value);
+    });
+
+    document.querySelector(".attacker-switcher")?.addEventListener("submit", (event) => {
+        event.preventDefault();
+        loadAttacker(document.getElementById("focus_ip")?.value || attackPathData.attacker?.ip || "");
+    });
+
+    includeBenignToggle?.addEventListener("change", renderJourney);
+    drawerClose?.addEventListener("click", closeDrawer);
+    forensicBackdrop?.addEventListener("click", closeDrawer);
+    openForensicInspector?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (selectedNode) {
+            openDrawer(selectedNode);
+        }
+    });
+    document.querySelectorAll(".country-flag").forEach((element) => {
+        element.textContent = countryFlag(element.dataset.countryCode);
+    });
+    document.querySelectorAll("[data-phase-color]").forEach((element) => {
+        element.style.setProperty("--phase-color", element.dataset.phaseColor || "#38bdf8");
+    });
+    document.querySelectorAll("[data-node-x][data-node-y][data-node-color]").forEach((element) => {
+        element.style.setProperty("--x", `${element.dataset.nodeX || 0}%`);
+        element.style.setProperty("--y", `${element.dataset.nodeY || 0}%`);
+        element.style.setProperty("--node-color", element.dataset.nodeColor || "#38bdf8");
+    });
+    document.querySelectorAll("[data-bar-width]").forEach((element) => {
+        element.style.setProperty("--w", `${Math.min(Number(element.dataset.barWidth || 0), 100)}%`);
+    });
+    const initialScoreFill = document.getElementById("profile-score-fill");
+    if (initialScoreFill) {
+        initialScoreFill.style.width = `${Math.min(Number(initialScoreFill.dataset.score || 0), 100)}%`;
+    }
+    const attackPathHelp = document.getElementById("attackPathHelp");
+    const attackPathHelpButton = attackPathHelp?.querySelector(".help-button");
+    attackPathHelpButton?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const isOpen = attackPathHelp.classList.toggle("open");
+        attackPathHelpButton.setAttribute("aria-expanded", String(isOpen));
+    });
+    bindNodeButtons();
+    renderJourney();
+
+    document.addEventListener("click", (event) => {
+        if (attackPathHelp && !event.target.closest("#attackPathHelp")) {
+            attackPathHelp.classList.remove("open");
+            attackPathHelpButton?.setAttribute("aria-expanded", "false");
+        }
+        if (event.target.closest(".forensic-drawer") || event.target.closest(".forensic-backdrop") || event.target.closest(".info-card")) {
+            return;
+        }
+        if (!event.target.closest(".node")) {
+            document.querySelectorAll(".node").forEach((button) => button.classList.remove("active"));
+            clearDetails();
+        }
+    });
+</script>
+</body>
+</html>

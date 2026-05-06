@@ -1,0 +1,166 @@
+{% extends "base_soc.html" %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card-custom metric-card metric-total">
+            <div class="metric-label">Auth Events</div>
+            <div class="metric-value">{{ stats.auth_total }}</div>
+            <div class="metric-note">Login-related detections across both honeypots.</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-custom metric-card metric-critical">
+            <div class="metric-label">Bait Logins</div>
+            <div class="metric-value">{{ stats.auth_success }}</div>
+            <div class="metric-note">Unauthorized logins using the planted credentials.</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-custom metric-card metric-high">
+            <div class="metric-label">Failed Attempts</div>
+            <div class="metric-value">{{ stats.auth_failed }}</div>
+            <div class="metric-note">Brute-force or invalid login attempts.</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Authentication Timeline</span>
+                <span class="section-note">Login pressure over time</span>
+            </div>
+            <div class="chart-wrap"><canvas id="authTimelineChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Top Usernames</span>
+                <span class="section-note">Most targeted accounts</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead><tr><th>Username</th><th>Count</th></tr></thead>
+                    <tbody>
+                    {% for item in top_usernames %}
+                    <tr><td>{{ item.label }}</td><td>{{ item.count }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Top Passwords</span>
+                <span class="section-note">Most attempted values</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead><tr><th>Password</th><th>Count</th></tr></thead>
+                    <tbody>
+                    {% for item in top_passwords %}
+                    <tr><td><code>{{ item.label }}</code></td><td>{{ item.count }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Brute Force IPs</span>
+                <span class="section-note">Most persistent origins</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead><tr><th>IP</th><th>Count</th></tr></thead>
+                    <tbody>
+                    {% for item in bruteforce_ips %}
+                    <tr><td>{{ item.label }}</td><td>{{ item.count }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Authentication Event Feed</span>
+                <span class="section-note">Most recent auth-focused detections</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>IP</th>
+                        <th>Source</th>
+                        <th>Attack Type</th>
+                        <th>OWASP</th>
+                        <th>Risk</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for a in auth_attacks %}
+                    <tr>
+                        <td><small>{{ a.timestamp }}</small></td>
+                        <td>{{ a.src_ip }}</td>
+                        <td>
+                            {% if a.source == 'SSH' %}
+                                <span class="source-badge source-ssh">SSH</span>
+                            {% else %}
+                                <span class="source-badge source-web">WEB</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="attack-type-badge">{{ a.attack_type }}</span></td>
+                        <td><span class="owasp-badge">{{ a.owasp_top10 }}</span></td>
+                        <td><span class="badge badge-{{ a.level|lower }}">{{ a.level }}</span></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="auth-charts" type="application/json">{{ charts|tojson }}</script>
+<script>
+    const authCharts = JSON.parse(document.getElementById('auth-charts').textContent);
+    new Chart(document.getElementById('authTimelineChart'), {
+        type: 'line',
+        data: {
+            labels: authCharts.auth_timeline_labels || [],
+            datasets: [{
+                label: 'Auth Events',
+                data: authCharts.auth_timeline_values || [],
+                borderColor: '#ef4444',
+                backgroundColor: 'rgba(239,68,68,0.18)',
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#c9d1d9' } } },
+            scales: {
+                x: { ticks: { color: '#c9d1d9' } },
+                y: { ticks: { color: '#c9d1d9' }, beginAtZero: true }
+            }
+        }
+    });
+</script>
+{% endblock %}

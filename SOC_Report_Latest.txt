@@ -1,0 +1,21 @@
+
+==================================================
+        SENTINEL SOC SECURITY ASSESSMENT
+        Generated: 2026-04-02 22:21:29
+==================================================
+
+[1. EXECUTIVE SUMMARY]
+System Status: CRITICAL
+Total Incidents Tracked: 118
+
+[2. THREAT BREAKDOWN]
+- Brute Force: 21 incidents detected.
+- Exploitation Attempt: 11 incidents detected.
+- System Reconnaissance: 30 incidents detected.
+- Unauthorized Access: 56 incidents detected.
+
+[3. AUTOMATED REMEDIATION STEPS]
+[!] HIGH: Brute force detected. Recommendation: Enable Fail2Ban and use SSH Keys.
+[CRITICAL] BREACH: Successful login recorded. Recommendation: Isolate the server and audit logs.
+
+================ END OF REPORT ================

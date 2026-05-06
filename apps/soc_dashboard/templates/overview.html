@@ -1,0 +1,222 @@
+{% extends "base_soc.html" %}
+
+{% block content %}
+<style>
+    .compact-card {
+        height: auto;
+    }
+    .compact-card .table-responsive {
+        max-height: 240px;
+    }
+</style>
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-total">
+            <div class="metric-label">Total Events</div>
+            <div class="metric-value">{{ stats.total }}</div>
+            <div class="metric-note">All detections in the active filter window.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-critical">
+            <div class="metric-label">Critical Threats</div>
+            <div class="metric-value">{{ stats.critical }}</div>
+            <div class="metric-note">Immediate analyst review candidates.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-high">
+            <div class="metric-label">Known Malicious</div>
+            <div class="metric-value">{{ stats.known_malicious }}</div>
+            <div class="metric-note">Events from IPs with strong reputation hits.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-unique">
+            <div class="metric-label">Unique Attackers</div>
+            <div class="metric-value">{{ stats.unique_attackers }}</div>
+            <div class="metric-note">Distinct hostile IPs observed.</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-8">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Attack Timeline</span>
+                <span class="section-note">Trend over selected period</span>
+            </div>
+            <div class="chart-wrap"><canvas id="timelineChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Risk Distribution</span>
+                <span class="section-note">Severity mix</span>
+            </div>
+            <div class="chart-wrap"><canvas id="riskChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>OWASP Top 10 Distribution</span>
+            </div>
+            <div class="chart-wrap"><canvas id="owaspChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Attack Type Distribution</span>
+            </div>
+            <div class="chart-wrap"><canvas id="attackTypeChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card-custom">
+            <div class="section-title">
+                <span>Recent Critical / High Alerts</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>IP</th>
+                        <th>Attack Type</th>
+                        <th>OWASP</th>
+                        <th>Risk</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for a in recent_alerts %}
+                    <tr>
+                        <td><small>{{ a.timestamp }}</small></td>
+                        <td>{{ a.src_ip }}</td>
+                        <td><span class="attack-type-badge">{{ a.attack_type }}</span></td>
+                        <td><span class="owasp-badge">{{ a.owasp_top10 }}</span></td>
+                        <td><span class="badge badge-{{ a.level|lower }}">{{ a.level }}</span></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-custom compact-card mb-3">
+            <div class="section-title">
+                <span>Top Targeted Endpoints</span>
+                <span class="section-note">Most probed web assets</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>Path / Endpoint</th>
+                        <th>Count</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for item in top_paths %}
+                    <tr>
+                        <td><code>{{ item.path }}</code></td>
+                        <td>{{ item.count }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card-custom compact-card">
+            <div class="section-title">
+                <span>Top Attacker IPs</span>
+                <span class="section-note">Quick triage list</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle">
+                    <thead>
+                    <tr>
+                        <th>IP</th>
+                        <th>Events</th>
+                        <th>Dominant Attack</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for attacker in top_attackers %}
+                    <tr>
+                        <td>{{ attacker.src_ip }}</td>
+                        <td>{{ attacker.event_count }}</td>
+                        <td><span class="attack-type-badge">{{ attacker.top_attack_type }}</span></td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="overview-charts" type="application/json">{{ charts|tojson }}</script>
+<script>
+    const overviewCharts = JSON.parse(document.getElementById('overview-charts').textContent);
+    const sideLegend = {
+        position: 'right',
+        align: 'center',
+        labels: {
+            color: '#c9d1d9',
+            boxWidth: 12,
+            boxHeight: 12,
+            padding: 14,
+            usePointStyle: true
+        }
+    };
+
+    function buildDoughnut(id, labels, values, colors) {
+        new Chart(document.getElementById(id), {
+            type: 'doughnut',
+            data: { labels: labels || [], datasets: [{ data: values || [], backgroundColor: colors }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: sideLegend } }
+        });
+    }
+
+    new Chart(document.getElementById('timelineChart'), {
+        type: 'line',
+        data: {
+            labels: overviewCharts.timeline_labels || [],
+            datasets: [{
+                label: 'Events',
+                data: overviewCharts.timeline_values || [],
+                borderColor: '#20c997',
+                backgroundColor: 'rgba(32,201,151,0.18)',
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: sideLegend },
+            scales: {
+                x: { ticks: { color: '#c9d1d9' } },
+                y: { ticks: { color: '#c9d1d9' }, beginAtZero: true }
+            }
+        }
+    });
+
+    buildDoughnut('riskChart', overviewCharts.risk_labels, overviewCharts.risk_values, ['#dc3545', '#fd7e14', '#ffc107', '#198754']);
+    buildDoughnut('owaspChart', overviewCharts.owasp_labels, overviewCharts.owasp_values, ['#38bdf8', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6', '#64748b']);
+    buildDoughnut('attackTypeChart', overviewCharts.attack_type_labels, overviewCharts.attack_type_values, ['#20c997', '#0d6efd', '#fd7e14', '#dc3545', '#6f42c1', '#ffc107', '#198754']);
+</script>
+{% endblock %}

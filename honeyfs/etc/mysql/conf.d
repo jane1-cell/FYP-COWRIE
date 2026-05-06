@@ -1,0 +1,1 @@
+DB_USER=admin\nDB_PASS=SME_Secret_2026

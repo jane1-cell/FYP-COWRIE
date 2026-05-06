@@ -1,0 +1,629 @@
+{% extends "base_soc.html" %}
+
+{% block head_extra %}
+<style>
+    body {
+        background: #00050a;
+    }
+
+    #report-panel {
+        background: #00050a;
+        color: #ffffff;
+    }
+
+    .report-center-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+        gap: 18px;
+    }
+
+    .report-card {
+        background: rgba(0, 18, 32, 0.92);
+        border: 1px solid rgba(0, 242, 255, 0.22);
+        border-radius: 8px;
+        box-shadow: 0 18px 48px rgba(0, 242, 255, 0.08);
+        padding: 22px;
+    }
+
+    .report-card-title {
+        color: #ffffff;
+        font-size: 0.92rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        margin-bottom: 16px;
+        text-transform: uppercase;
+    }
+
+    .report-control-label {
+        color: #8dffff;
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+    }
+
+    .report-input,
+    .report-select {
+        background: rgba(0, 5, 10, 0.88);
+        border: 1px solid rgba(0, 242, 255, 0.28);
+        border-radius: 8px;
+        color: #ffffff;
+        min-height: 44px;
+    }
+
+    .report-input:focus,
+    .report-select:focus {
+        background: rgba(0, 10, 18, 0.96);
+        border-color: #00f2ff;
+        box-shadow: 0 0 0 0.18rem rgba(0, 242, 255, 0.16);
+        color: #ffffff;
+    }
+
+    .report-date-field {
+        position: relative;
+    }
+
+    .report-date-field .report-input {
+        cursor: pointer;
+        padding-right: 48px;
+    }
+
+    .report-calendar-btn {
+        align-items: center;
+        background: rgba(0, 242, 255, 0.12);
+        border: 1px solid rgba(0, 242, 255, 0.36);
+        border-radius: 8px;
+        color: #8dffff;
+        display: inline-flex;
+        height: 34px;
+        justify-content: center;
+        position: absolute;
+        right: 5px;
+        top: 5px;
+        width: 38px;
+    }
+
+    .report-calendar-btn:hover {
+        box-shadow: 0 0 16px rgba(0, 242, 255, 0.28);
+        color: #ffffff;
+    }
+
+    .report-generate-btn {
+        align-items: center;
+        background: rgba(0, 242, 255, 0.12);
+        border: 1px solid rgba(0, 242, 255, 0.62);
+        border-radius: 8px;
+        box-shadow: 0 0 18px rgba(0, 242, 255, 0.22);
+        color: #ffffff;
+        display: inline-flex;
+        font-size: 1rem;
+        font-weight: 900;
+        gap: 10px;
+        justify-content: center;
+        min-height: 52px;
+        padding: 12px 18px;
+        width: 100%;
+    }
+
+    .report-generate-btn:hover {
+        background: rgba(0, 242, 255, 0.2);
+        box-shadow: 0 0 26px rgba(0, 242, 255, 0.36);
+    }
+
+    .report-generate-btn:disabled {
+        cursor: wait;
+        opacity: 0.72;
+    }
+
+    .report-progress {
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 999px;
+        height: 14px;
+        overflow: hidden;
+    }
+
+    .report-progress-bar {
+        background: linear-gradient(90deg, #00f2ff, #ffffff);
+        box-shadow: 0 0 18px rgba(0, 242, 255, 0.5);
+        height: 100%;
+        transition: width 0.25s ease;
+        width: 0;
+    }
+
+    .report-status-line {
+        color: #8dffff;
+        font-family: Consolas, Monaco, monospace;
+        font-size: 0.88rem;
+        margin-top: 12px;
+        min-height: 22px;
+    }
+
+    .report-history {
+        margin-top: 18px;
+    }
+
+    .report-history table {
+        color: #ffffff;
+        margin: 0;
+    }
+
+    .report-history th {
+        color: #8dffff;
+        font-size: 0.76rem;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+    }
+
+    .report-history td,
+    .report-history th {
+        border-color: rgba(0, 242, 255, 0.12);
+        vertical-align: middle;
+    }
+
+    .report-download-btn {
+        background: rgba(0, 242, 255, 0.1);
+        border: 1px solid rgba(0, 242, 255, 0.45);
+        border-radius: 8px;
+        color: #ffffff;
+        display: inline-flex;
+        font-size: 0.82rem;
+        font-weight: 800;
+        gap: 8px;
+        padding: 8px 10px;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .report-download-btn:hover {
+        box-shadow: 0 0 18px rgba(0, 242, 255, 0.28);
+        color: #ffffff;
+    }
+
+    .report-empty {
+        color: #8eddea;
+        font-family: Consolas, Monaco, monospace;
+        padding: 24px;
+        text-align: center;
+    }
+
+    @media (max-width: 991px) {
+        .report-center-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section id="report-panel" data-history-url="{{ url_for('reports_history') }}" data-generate-url="{{ url_for('generate_report_ajax') }}">
+    <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
+        <div>
+            <h2 class="mb-1 text-white">Executive Report Center</h2>
+            <div class="small-muted">Generate and download management-ready SOC intelligence reports.</div>
+        </div>
+    </div>
+
+    <div class="report-center-grid">
+        <div class="report-card">
+            <div class="report-card-title">Report Controls</div>
+            <form id="reportGenerateForm">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="report-control-label" for="reportName">Report Name</label>
+                        <input class="form-control report-input" id="reportName" name="report_name" placeholder="e.g. Daily SOC Intelligence - May 2026" maxlength="120">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="report-control-label" for="reportType">Report Type</label>
+                        <select class="form-select report-select" id="reportType" name="report_type">
+                            <option value="daily">Daily Security Report</option>
+                            <option value="weekly">Weekly Security Report</option>
+                            <option value="monthly">Monthly Security Report</option>
+                            <option value="custom">Custom Date Range Report</option>
+                            <option value="attacker">Individual Attacker Profile Report</option>
+                            <option value="critical">Critical Incident Report</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="report-control-label" for="reportFormat">Format</label>
+                        <select class="form-select report-select" id="reportFormat" name="format">
+                            <option value="pdf">PDF Report</option>
+                            <option value="docx">Word Document</option>
+                            <option value="html">HTML Preview</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="report-control-label" for="reportDateRange">Date Range</label>
+                        <select class="form-select report-select" id="reportDateRange" name="date_range">
+                            <option value="24h">Last 24 Hours</option>
+                            <option value="7d">Last 7 Days</option>
+                            <option value="30d">Last 30 Days</option>
+                            <option value="custom">Custom Range</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 d-none" id="reportStartDateGroup">
+                        <label class="report-control-label" for="reportStartDate">Start Date</label>
+                        <div class="report-date-field">
+                            <input class="form-control report-input" id="reportStartDate" name="start_date" type="date">
+                            <button class="report-calendar-btn" data-date-target="reportStartDate" type="button" aria-label="Open start date calendar">
+                                <i class="fa-solid fa-calendar-days"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-6 d-none" id="reportEndDateGroup">
+                        <label class="report-control-label" for="reportEndDate">End Date</label>
+                        <div class="report-date-field">
+                            <input class="form-control report-input" id="reportEndDate" name="end_date" type="date">
+                            <button class="report-calendar-btn" data-date-target="reportEndDate" type="button" aria-label="Open end date calendar">
+                                <i class="fa-solid fa-calendar-days"></i>
+                            </button>
+                        </div>
+                        <div class="small-muted mt-2" id="reportDateHelp">Select a start date first to lock the valid end-date range.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="report-control-label" for="reportAttackerIp">Attacker IP</label>
+                        <input class="form-control report-input" id="reportAttackerIp" name="attacker_ip" placeholder="All attackers">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="report-control-label" for="reportSeverity">Severity</label>
+                        <select class="form-select report-select" id="reportSeverity" name="severity_filter">
+                            <option value="ALL">All Severities</option>
+                            <option value="CRITICAL">Critical</option>
+                            <option value="HIGH">High</option>
+                            <option value="MEDIUM">Medium</option>
+                            <option value="LOW">Low</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="report-control-label" for="reportPhase">Attack Phase</label>
+                        <select class="form-select report-select" id="reportPhase" name="attack_phase_filter">
+                            <option value="ALL">All Phases</option>
+                            <option value="Reconnaissance">Reconnaissance</option>
+                            <option value="Initial Access">Initial Access</option>
+                            <option value="Execution">Execution</option>
+                            <option value="Persistence">Persistence</option>
+                            <option value="Privilege Escalation">Privilege Escalation</option>
+                            <option value="Lateral Movement">Lateral Movement</option>
+                            <option value="Credential Access">Credential Access</option>
+                            <option value="Command and Control">Command and Control</option>
+                            <option value="Impact">Impact</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="d-inline-flex align-items-center gap-2 text-white">
+                            <input checked name="include_raw_logs" type="checkbox" value="1">
+                            <span>Include raw log appendix</span>
+                        </label>
+                    </div>
+                    <div class="col-12">
+                        <button class="report-generate-btn" id="reportGenerateButton" type="submit">
+                            <span class="spinner-border spinner-border-sm d-none" id="reportGenerateSpinner" aria-hidden="true"></span>
+                            <i class="fa-solid fa-file-shield"></i>
+                            <span>Generate Security Report</span>
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="report-card">
+            <div class="report-card-title">Generation Status</div>
+            <div class="report-progress" aria-label="Report generation progress">
+                <div class="report-progress-bar" id="reportProgressBar"></div>
+            </div>
+            <div class="report-status-line" id="reportStatusLine">Ready to generate.</div>
+        </div>
+    </div>
+
+    <div class="report-card report-history">
+        <div class="report-card-title">Scheduled Reports</div>
+        <form id="reportScheduleForm">
+            <div class="row g-3">
+                <div class="col-md-2">
+                    <label class="report-control-label" for="scheduleFrequency">Frequency</label>
+                    <select class="form-select report-select" id="scheduleFrequency" name="frequency">
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="report-control-label" for="scheduleFormat">Format</label>
+                    <select class="form-select report-select" id="scheduleFormat" name="format">
+                        <option value="pdf">PDF</option>
+                        <option value="docx">Word</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="report-control-label" for="scheduleTime">Time</label>
+                    <input class="form-control report-input" id="scheduleTime" name="generation_time" type="time" value="09:00">
+                </div>
+                <div class="col-md-4">
+                    <label class="report-control-label" for="scheduleEmail">Recipient Email</label>
+                    <input class="form-control report-input" id="scheduleEmail" name="recipient_email" placeholder="security@example.com" type="email">
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button class="report-generate-btn" id="reportScheduleButton" type="submit">
+                        <i class="fa-solid fa-clock"></i>
+                        <span>Schedule</span>
+                    </button>
+                </div>
+            </div>
+        </form>
+        <div class="report-status-line" id="scheduleStatusLine">No schedule changes pending.</div>
+    </div>
+
+    <div class="report-card report-history">
+        <div class="report-card-title">Report History</div>
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle">
+                <thead>
+                <tr>
+                    <th>Report Name</th>
+                    <th>Report Type</th>
+                    <th>Format</th>
+                    <th>Generated Date</th>
+                    <th>Status</th>
+                    <th>Size</th>
+                    <th>Action</th>
+                </tr>
+                </thead>
+                <tbody id="reportHistoryBody">
+                {% for report in reports %}
+                <tr>
+                    <td>{{ report.name }}</td>
+                    <td>{{ report.report_type }}</td>
+                    <td>{{ report.format }}</td>
+                    <td>{{ report.generated_date }}</td>
+                    <td>{{ report.status }}</td>
+                    <td>{{ report.size }}</td>
+                    <td>
+                        <a class="report-download-btn" href="{{ report.download_url }}">
+                            <i class="fa-solid fa-download"></i>
+                            <span>Download {{ report.format }}</span>
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td class="report-empty" colspan="7">No generated reports yet.</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+    const reportPanel = document.getElementById("report-panel");
+    if (!reportPanel) {
+        return;
+    }
+
+    ["map-container", "analytics-panel"].forEach((id) => {
+        const panel = document.getElementById(id);
+        if (panel) {
+            panel.style.display = "none";
+        }
+    });
+    reportPanel.style.display = "block";
+
+    const form = document.getElementById("reportGenerateForm");
+    const scheduleForm = document.getElementById("reportScheduleForm");
+    const button = document.getElementById("reportGenerateButton");
+    const spinner = document.getElementById("reportGenerateSpinner");
+    const progressBar = document.getElementById("reportProgressBar");
+    const statusLine = document.getElementById("reportStatusLine");
+    const scheduleStatusLine = document.getElementById("scheduleStatusLine");
+    const historyBody = document.getElementById("reportHistoryBody");
+    const reportType = document.getElementById("reportType");
+    const reportDateRange = document.getElementById("reportDateRange");
+    const reportStartDate = document.getElementById("reportStartDate");
+    const reportEndDate = document.getElementById("reportEndDate");
+    const reportStartDateGroup = document.getElementById("reportStartDateGroup");
+    const reportEndDateGroup = document.getElementById("reportEndDateGroup");
+    const reportDateHelp = document.getElementById("reportDateHelp");
+
+    const openNativeDatePicker = (input) => {
+        input.focus();
+        if (typeof input.showPicker === "function") {
+            input.showPicker();
+        }
+    };
+
+    const setProgress = (percent, message) => {
+        progressBar.style.width = `${percent}%`;
+        statusLine.textContent = message;
+    };
+
+    const escapeHtml = (value) => String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+
+    const renderHistory = (reports) => {
+        if (!Array.isArray(reports) || !reports.length) {
+            historyBody.innerHTML = '<tr><td class="report-empty" colspan="7">No generated reports yet.</td></tr>';
+            return;
+        }
+
+        historyBody.innerHTML = reports.map((report) => `
+            <tr>
+                <td>${escapeHtml(report.name)}</td>
+                <td>${escapeHtml(report.report_type)}</td>
+                <td>${escapeHtml(report.format)}</td>
+                <td>${escapeHtml(report.generated_date)}</td>
+                <td>${escapeHtml(report.status)}</td>
+                <td>${escapeHtml(report.size)}</td>
+                <td>
+                    <a class="report-download-btn" href="${escapeHtml(report.download_url)}">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Download ${escapeHtml(report.format)}</span>
+                    </a>
+                </td>
+            </tr>
+        `).join("");
+    };
+
+    const refreshHistory = async () => {
+        const response = await fetch(reportPanel.dataset.historyUrl, {
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+        });
+        if (!response.ok) {
+            throw new Error(`History request failed with ${response.status}`);
+        }
+        const payload = await response.json();
+        renderHistory(payload.reports || []);
+    };
+
+    const clearDateErrors = () => {
+        reportStartDate.setCustomValidity("");
+        reportEndDate.setCustomValidity("");
+    };
+
+    const syncDatePickerRules = () => {
+        clearDateErrors();
+        const needsCustomDates = reportDateRange.value === "custom" || reportType.value === "custom";
+        reportStartDateGroup.classList.toggle("d-none", !needsCustomDates);
+        reportEndDateGroup.classList.toggle("d-none", !needsCustomDates);
+        reportStartDate.required = needsCustomDates;
+        reportEndDate.required = needsCustomDates;
+
+        if (!needsCustomDates) {
+            reportStartDate.value = "";
+            reportEndDate.value = "";
+            reportEndDate.removeAttribute("min");
+            reportDateHelp.textContent = "Select a start date first to lock the valid end-date range.";
+            return;
+        }
+
+        if (reportStartDate.value) {
+            reportEndDate.min = reportStartDate.value;
+            reportDateHelp.textContent = `End date must be on or after ${reportStartDate.value}.`;
+            if (reportEndDate.value && reportEndDate.value < reportStartDate.value) {
+                reportEndDate.value = "";
+                reportEndDate.setCustomValidity("End date cannot be earlier than start date.");
+                reportDateHelp.textContent = "End date was reset because it was earlier than the start date.";
+            }
+        } else {
+            reportEndDate.removeAttribute("min");
+            reportDateHelp.textContent = "Select a start date first to lock the valid end-date range.";
+        }
+
+        if (needsCustomDates && !reportStartDate.value) {
+            reportStartDate.setCustomValidity("Start date is required for a custom report.");
+        }
+        if (needsCustomDates && !reportEndDate.value) {
+            reportEndDate.setCustomValidity("End date is required for a custom report.");
+        }
+    };
+
+    const validateDateRange = () => {
+        syncDatePickerRules();
+        if (reportStartDate.value && reportEndDate.value && reportEndDate.value < reportStartDate.value) {
+            reportEndDate.setCustomValidity("End date cannot be earlier than start date.");
+            reportEndDate.reportValidity();
+            setProgress(0, "Choose a valid date range: end date cannot be earlier than start date.");
+            return false;
+        }
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return false;
+        }
+        return true;
+    };
+
+    [reportType, reportDateRange, reportStartDate, reportEndDate].forEach((input) => {
+        input.addEventListener("change", syncDatePickerRules);
+        input.addEventListener("input", syncDatePickerRules);
+    });
+    [reportStartDate, reportEndDate].forEach((input) => {
+        input.addEventListener("click", () => openNativeDatePicker(input));
+    });
+    document.querySelectorAll("[data-date-target]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const input = document.getElementById(button.dataset.dateTarget);
+            if (input) {
+                openNativeDatePicker(input);
+            }
+        });
+    });
+    syncDatePickerRules();
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!validateDateRange()) {
+            return;
+        }
+        button.disabled = true;
+        spinner.classList.remove("d-none");
+        setProgress(15, "Preparing report request...");
+
+        const progressTimer = window.setInterval(() => {
+            const current = Number.parseInt(progressBar.style.width || "15", 10);
+            if (current < 82) {
+                setProgress(current + 7, "Analyzing Cowrie telemetry...");
+            }
+        }, 450);
+
+        try {
+            const formData = new FormData(form);
+            const response = await fetch(reportPanel.dataset.generateUrl, {
+                method: "POST",
+                headers: { Accept: "application/json" },
+                body: formData,
+            });
+            const payload = await response.json();
+            if (!response.ok || payload.status !== "ok") {
+                throw new Error(payload.detail || payload.message || "Report generation failed.");
+            }
+            window.clearInterval(progressTimer);
+            setProgress(100, `Generated ${payload.report.name}`);
+            renderHistory(payload.reports || []);
+            await refreshHistory();
+        } catch (error) {
+            window.clearInterval(progressTimer);
+            setProgress(100, `Error: ${error.message}`);
+        } finally {
+            button.disabled = false;
+            spinner.classList.add("d-none");
+            window.setTimeout(() => {
+                if (!button.disabled) {
+                    progressBar.style.width = "0";
+                }
+            }, 2400);
+        }
+    });
+
+    scheduleForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        scheduleStatusLine.textContent = "Creating scheduled report...";
+        try {
+            const formData = new FormData(scheduleForm);
+            formData.set("report_type", document.getElementById("reportType").value);
+            formData.set("severity_filter", document.getElementById("reportSeverity").value);
+            formData.set("attack_phase_filter", document.getElementById("reportPhase").value);
+            const response = await fetch("{{ url_for('schedule_report') }}", {
+                method: "POST",
+                headers: { Accept: "application/json" },
+                body: formData,
+            });
+            const payload = await response.json();
+            if (!response.ok || payload.status !== "ok") {
+                throw new Error(payload.message || "Schedule failed.");
+            }
+            scheduleStatusLine.textContent = `Scheduled. Next run: ${payload.schedule.next_run_time}`;
+        } catch (error) {
+            scheduleStatusLine.textContent = `Error: ${error.message}`;
+        }
+    });
+})();
+</script>
+{% endblock %}

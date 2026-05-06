@@ -1,0 +1,751 @@
+{% extends "base_soc.html" %}
+
+{% block content %}
+<style>
+    .storyline-shell,
+    .storyline-sidebar,
+    .storyline-map-card,
+    .storyline-detail-card,
+    .storyline-stage-card {
+        height: 100%;
+    }
+    .storyline-kpis {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+        margin-top: 18px;
+    }
+    .storyline-kpi {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.05);
+        border-radius: 14px;
+        padding: 14px;
+    }
+    .storyline-kpi-label {
+        color: #8da0b3;
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 6px;
+    }
+    .storyline-kpi-value {
+        font-size: 1.15rem;
+        font-weight: 800;
+    }
+    .storyline-controls {
+        display: grid;
+        gap: 14px;
+    }
+    .storyline-controls .form-select,
+    .storyline-controls .form-check-input {
+        background-color: rgba(255,255,255,0.03);
+        border-color: rgba(255,255,255,0.12);
+        color: var(--text);
+    }
+    .profile-list {
+        display: grid;
+        gap: 12px;
+        margin-top: 18px;
+    }
+    .profile-card {
+        display: block;
+        border-radius: 16px;
+        padding: 14px;
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.06);
+        color: var(--text);
+        text-decoration: none;
+    }
+    .profile-card.active {
+        background: rgba(56,189,248,0.14);
+        border-color: rgba(56,189,248,0.22);
+    }
+    .profile-meta {
+        color: #8da0b3;
+        font-size: 0.9rem;
+        margin-top: 6px;
+    }
+    .profile-score {
+        display: inline-flex;
+        min-width: 48px;
+        justify-content: center;
+        border-radius: 999px;
+        padding: 6px 10px;
+        background: rgba(255,255,255,0.08);
+        font-weight: 800;
+    }
+    .journey-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 18px;
+    }
+    .legend-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border-radius: 999px;
+        padding: 8px 12px;
+        font-weight: 700;
+        font-size: 0.82rem;
+    }
+    .legend-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+    }
+    .map-wrap {
+        min-height: 540px;
+    }
+    .forensic-grid {
+        display: grid;
+        gap: 12px;
+    }
+    .forensic-box {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.05);
+        border-radius: 14px;
+        padding: 12px;
+    }
+    .forensic-label {
+        color: #8da0b3;
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 6px;
+    }
+    .forensic-value {
+        color: #e2e8f0;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+    .payload-box {
+        background: rgba(15,23,42,0.92);
+        border: 1px solid rgba(239,68,68,0.18);
+        box-shadow: inset 0 0 0 1px rgba(239,68,68,0.06);
+    }
+    .stage-stack {
+        display: grid;
+        gap: 18px;
+    }
+    .stage-band {
+        border-radius: 18px;
+        padding: 16px;
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.06);
+    }
+    .stage-band-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+    .stage-band-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 1rem;
+    }
+    .stage-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        border-radius: 999px;
+        padding: 8px 12px;
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
+    .stage-events {
+        display: grid;
+        gap: 12px;
+    }
+    .stage-empty {
+        border-radius: 14px;
+        padding: 16px;
+        color: #8da0b3;
+        background: rgba(255,255,255,0.03);
+    }
+    .event-card {
+        width: 100%;
+        text-align: left;
+        border-radius: 16px;
+        padding: 14px 16px;
+        border: 1px solid transparent;
+        background: rgba(255,255,255,0.04);
+        transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+        color: #e2e8f0;
+    }
+    .event-card:hover,
+    .event-card.active {
+        transform: translateY(-1px);
+        box-shadow: 0 10px 32px rgba(0,0,0,0.25);
+    }
+    .event-card.normal {
+        border-color: rgba(148,163,184,0.35);
+        box-shadow: inset 0 0 0 1px rgba(148,163,184,0.06);
+    }
+    .event-card.threat {
+        border-color: rgba(239,68,68,0.8);
+        background: rgba(127,29,29,0.22);
+        box-shadow: 0 0 18px rgba(239,68,68,0.12), inset 0 0 0 1px rgba(239,68,68,0.10);
+    }
+    .event-card-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+    }
+    .event-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 40px;
+        background: rgba(255,255,255,0.08);
+        font-size: 1.1rem;
+    }
+    .event-title {
+        font-weight: 800;
+        color: inherit;
+    }
+    .event-meta {
+        color: #94a3b8;
+        font-size: 0.9rem;
+        margin-top: 4px;
+    }
+    .event-expand {
+        display: none;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .event-card.active .event-expand {
+        display: grid;
+        gap: 10px;
+    }
+    .event-expand code,
+    .event-expand pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        background: rgba(15,23,42,0.75);
+        border-radius: 12px;
+        padding: 10px 12px;
+        color: #e2e8f0;
+    }
+    @media (max-width: 991px) {
+        .map-wrap {
+            min-height: 420px;
+        }
+    }
+</style>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-total">
+            <div class="metric-label">Tracked Attackers</div>
+            <div class="metric-value">{{ storyline_data.attacker_count }}</div>
+            <div class="metric-note">IPs correlated into storyline profiles.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-high">
+            <div class="metric-label">Threat Actors</div>
+            <div class="metric-value">{{ storyline_data.attackers | selectattr('attacker_label', 'equalto', 'Threat Actor') | list | length }}</div>
+            <div class="metric-note">Profiles that crossed into hostile behavior.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-critical">
+            <div class="metric-label">Cross-Source Journeys</div>
+            <div class="metric-value">{{ storyline_data.attackers | selectattr('sources', 'defined') | selectattr('sources') | list | length }}</div>
+            <div class="metric-note">Profiles seen across more than one service.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card-custom metric-card metric-unique">
+            <div class="metric-label">Featured Score</div>
+            <div class="metric-value">{{ featured_attacker.journey_risk_score if featured_attacker else 0 }}</div>
+            <div class="metric-note">Current storyline risk profile.</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="card-custom storyline-shell">
+            <div class="section-title">
+                <span>Attacker Journey</span>
+                <span class="section-note">Vertical step-timeline from visitor to threat actor</span>
+            </div>
+            {% if featured_attacker %}
+            <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
+                <div>
+                    <h3 class="mb-2" id="attackerIdLabel">{{ featured_attacker.attacker_id }}</h3>
+                    <div class="storyline-summary" id="attackerSummary">{{ featured_attacker.summary_insight }}</div>
+                </div>
+                <div class="profile-badge" id="attackerLabelBadge">{{ featured_attacker.attacker_label }}</div>
+            </div>
+            <div class="storyline-kpis">
+                <div class="storyline-kpi">
+                    <div class="storyline-kpi-label">Journey Start</div>
+                    <div class="storyline-kpi-value" id="attackerJourneyStart">{{ featured_attacker.journey_start }}</div>
+                </div>
+                <div class="storyline-kpi">
+                    <div class="storyline-kpi-label">Journey End</div>
+                    <div class="storyline-kpi-value" id="attackerJourneyEnd">{{ featured_attacker.journey_end }}</div>
+                </div>
+                <div class="storyline-kpi">
+                    <div class="storyline-kpi-label">Sources</div>
+                    <div class="storyline-kpi-value" id="attackerSources">{{ featured_attacker.sources|join(' + ') }}</div>
+                </div>
+                <div class="storyline-kpi">
+                    <div class="storyline-kpi-label">Risk Score</div>
+                    <div class="storyline-kpi-value" id="attackerRiskScore">{{ featured_attacker.journey_risk_score }}/100</div>
+                </div>
+            </div>
+            {% else %}
+            <div class="small-muted">No storyline data is available for the selected filters.</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card-custom storyline-sidebar">
+            <div class="section-title">
+                <span>Storyline Controls</span>
+                <span class="section-note">Choose a profile and visibility mode</span>
+            </div>
+            <form method="GET" class="storyline-controls">
+                <input type="hidden" name="time_range" value="{{ filters.time_range }}">
+                <input type="hidden" name="source" value="{{ filters.source_filter }}">
+                <input type="hidden" name="attack_type" value="{{ filters.attack_type_filter }}">
+                <input type="hidden" name="risk" value="{{ filters.risk_filter }}">
+                <input type="hidden" name="refresh" value="{{ request.args.get('refresh', '30') }}">
+                <input type="hidden" name="include_benign" value="0">
+                <div>
+                    <label class="form-label">Attacker</label>
+                    <select class="form-select" id="attackerSelect" name="focus_ip">
+                        <option value="">Top storyline</option>
+                        {% for attacker in storyline_data.attackers[:30] %}
+                        <option value="{{ attacker.attacker_id }}" {% if request.args.get('focus_ip', '') == attacker.attacker_id %}selected{% endif %}>{{ attacker.attacker_id }} • {{ attacker.attacker_label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="includeBenign" name="include_benign" value="1" {% if include_benign %}checked{% endif %}>
+                    <label class="form-check-label" for="includeBenign">Include network traffic</label>
+                </div>
+                <div class="d-flex justify-content-end">
+                    <button class="btn btn-primary px-4">Apply</button>
+                </div>
+            </form>
+
+            <div class="profile-list" id="profileList">
+                {% for attacker in storyline_data.attackers[:8] %}
+                <a class="profile-card {% if featured_attacker and attacker.attacker_id == featured_attacker.attacker_id %}active{% endif %} profile-card-link"
+                   data-attacker-id="{{ attacker.attacker_id }}"
+                   href="{{ url_for('attacker_storyline', time_range=filters.time_range, source=filters.source_filter, attack_type=filters.attack_type_filter, risk=filters.risk_filter, refresh=request.args.get('refresh', '30'), include_benign='1' if include_benign else '0', focus_ip=attacker.attacker_id) }}">
+                    <div class="d-flex justify-content-between align-items-center gap-3">
+                        <div>
+                            <div class="fw-bold">{{ attacker.attacker_id }}</div>
+                            <div class="profile-meta">{{ attacker.attacker_label }} • {{ attacker.sources|join(' + ') }}</div>
+                        </div>
+                        <span class="profile-score">{{ attacker.journey_risk_score }}</span>
+                    </div>
+                    <div class="profile-meta">{{ attacker.summary_insight }}</div>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="card-custom storyline-map-card">
+            <div class="section-title">
+                <span>Journey Map</span>
+                <span class="section-note">ECharts vertical flow grouped by stage</span>
+            </div>
+            <div class="journey-legend">
+                <span class="legend-chip" style="background: rgba(148,163,184,0.14); color: #9ca3af;"><span class="legend-dot" style="background: #9ca3af;"></span>Normal Interaction</span>
+                <span class="legend-chip" style="background: rgba(14,165,233,0.14); color: #0ea5e9;"><span class="legend-dot" style="background: #0ea5e9;"></span>Recon</span>
+                <span class="legend-chip" style="background: rgba(239,68,68,0.18); color: #ef4444;"><span class="legend-dot" style="background: #ef4444;"></span>Exploitation / Action</span>
+                <span class="legend-chip" style="background: rgba(139,92,246,0.18); color: #8b5cf6;"><span class="legend-dot" style="background: #8b5cf6;"></span>Lateral Movement</span>
+            </div>
+            <div class="map-wrap" id="journeyMap"></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card-custom storyline-detail-card">
+            <div class="section-title">
+                <span>Forensic Detail</span>
+                <span class="section-note">Click an event card or node to inspect evidence</span>
+            </div>
+            <div class="forensic-grid">
+                <div class="forensic-box">
+                    <div class="forensic-label">Stage</div>
+                    <div class="forensic-value" id="forensicStage">Select an event</div>
+                </div>
+                <div class="forensic-box">
+                    <div class="forensic-label">Type</div>
+                    <div class="forensic-value" id="forensicType">N/A</div>
+                </div>
+                <div class="forensic-box">
+                    <div class="forensic-label">Source / Time</div>
+                    <div class="forensic-value" id="forensicSource">N/A</div>
+                </div>
+                <div class="forensic-box">
+                    <div class="forensic-label">MITRE ATT&CK</div>
+                    <div class="forensic-value" id="forensicMitre">N/A</div>
+                </div>
+                <div class="forensic-box payload-box">
+                    <div class="forensic-label">Raw Payload</div>
+                    <div class="forensic-value" id="forensicPayload">No payload selected.</div>
+                </div>
+                <div class="forensic-box">
+                    <div class="forensic-label">Risk / Score</div>
+                    <div class="forensic-value" id="forensicRisk">N/A</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card-custom storyline-stage-card">
+    <div class="section-title">
+        <span>Step Timeline</span>
+        <span class="section-note">Events flow from top to bottom inside stage clusters</span>
+    </div>
+    <div class="stage-stack" id="stageStack"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script>
+    const storylinePayload = {{ storyline_data | tojson }};
+    const featuredAttackerId = {{ (featured_attacker.attacker_id if featured_attacker else '') | tojson }};
+
+    const stageDefinitions = [
+        { code: 'NORMAL', label: 'Normal Interaction', color: '#9ca3af', icon: '•' },
+        { code: 'RECON', label: 'Reconnaissance', color: '#0ea5e9', icon: '◎' },
+        { code: 'INTRUSION', label: 'Intrusion', color: '#ef4444', icon: '▲' },
+        { code: 'LATERAL MOVEMENT', label: 'Lateral Movement', color: '#8b5cf6', icon: '↔' },
+        { code: 'ACTIONS', label: 'Actions', color: '#ef4444', icon: '✦' },
+        { code: 'UNKNOWN', label: 'Unknown', color: '#64748b', icon: '?' }
+    ];
+
+    const stageAliases = {
+        'Recon': 'RECON',
+        'Intrusion': 'INTRUSION',
+        'Actions on Objective': 'ACTIONS',
+        'Lateral Movement': 'LATERAL MOVEMENT',
+        'Unknown': 'UNKNOWN'
+    };
+
+    const stageStack = document.getElementById('stageStack');
+    const attackerSelect = document.getElementById('attackerSelect');
+    const profileCards = Array.from(document.querySelectorAll('.profile-card-link'));
+    const heroFields = {
+        id: document.getElementById('attackerIdLabel'),
+        summary: document.getElementById('attackerSummary'),
+        label: document.getElementById('attackerLabelBadge'),
+        start: document.getElementById('attackerJourneyStart'),
+        end: document.getElementById('attackerJourneyEnd'),
+        sources: document.getElementById('attackerSources'),
+        score: document.getElementById('attackerRiskScore')
+    };
+    const forensicFields = {
+        stage: document.getElementById('forensicStage'),
+        type: document.getElementById('forensicType'),
+        source: document.getElementById('forensicSource'),
+        mitre: document.getElementById('forensicMitre'),
+        payload: document.getElementById('forensicPayload'),
+        risk: document.getElementById('forensicRisk')
+    };
+    const journeyChart = echarts.init(document.getElementById('journeyMap'));
+    let currentAttacker = null;
+    let selectedEventKey = '';
+
+    function getAttackerById(attackerId) {
+        const attackers = storylinePayload.attackers || [];
+        return attackers.find(item => item.attacker_id === attackerId) || attackers[0] || null;
+    }
+
+    function eventKey(event, index) {
+        return `${event.timestamp || 'na'}::${event.source || 'na'}::${event.event_id || 'na'}::${index}`;
+    }
+
+    function normalizeStageCode(event) {
+        if (!event?.journey_stage_code && !event?.attack_stage) {
+            return '';
+        }
+        return event.journey_stage_code || stageAliases[event.attack_stage] || 'UNKNOWN';
+    }
+
+    function stageMetaFor(event) {
+        const code = normalizeStageCode(event);
+        return stageDefinitions.find(item => item.code === code) || stageDefinitions[stageDefinitions.length - 1];
+    }
+
+    function isThreatEvent(event) {
+        return event.classification_label === 'Threat' || ['HIGH', 'CRITICAL'].includes((event.risk_level || '').toUpperCase());
+    }
+
+    function updateHero(attacker) {
+        if (!attacker) return;
+        heroFields.id.textContent = attacker.attacker_id || 'Unknown';
+        heroFields.summary.textContent = attacker.summary_insight || 'No summary available.';
+        heroFields.label.textContent = attacker.attacker_label || 'Unknown';
+        heroFields.start.textContent = attacker.journey_start || 'N/A';
+        heroFields.end.textContent = attacker.journey_end || 'N/A';
+        heroFields.sources.textContent = Array.isArray(attacker.sources) && attacker.sources.length ? attacker.sources.join(' + ') : 'N/A';
+        heroFields.score.textContent = `${attacker.journey_risk_score || 0}/100`;
+
+        if (attackerSelect) {
+            attackerSelect.value = attacker.attacker_id || '';
+        }
+
+        profileCards.forEach(card => {
+            card.classList.toggle('active', card.dataset.attackerId === attacker.attacker_id);
+        });
+    }
+
+    function updateForensic(event) {
+        if (!event) {
+            forensicFields.stage.textContent = 'Select an event';
+            forensicFields.type.textContent = 'N/A';
+            forensicFields.source.textContent = 'N/A';
+            forensicFields.mitre.textContent = 'N/A';
+            forensicFields.payload.textContent = 'No payload selected.';
+            forensicFields.risk.textContent = 'N/A';
+            return;
+        }
+        const normalizedStage = normalizeStageCode(event);
+        forensicFields.stage.textContent = normalizedStage ? `${event.attack_stage || ''} (${normalizedStage})` : '';
+        forensicFields.type.textContent = event.journey_type || event.attack_type || 'Unknown';
+        forensicFields.source.textContent = `${event.source || 'Unknown'} • ${event.timestamp || 'N/A'}`;
+        forensicFields.mitre.textContent = event.mitre_technique || 'N/A';
+        forensicFields.payload.textContent = event.payload_used || 'No payload provided.';
+        forensicFields.risk.textContent = `${event.risk_level || 'LOW'} • Profile Score ${event.score_after_event || 0}`;
+    }
+
+    function buildStageBuckets(attacker) {
+        const buckets = {};
+        stageDefinitions.forEach(stage => {
+            buckets[stage.code] = [];
+        });
+        (attacker.timeline_data || []).forEach((event, index) => {
+            const code = normalizeStageCode(event);
+            if (!code) {
+                return;
+            }
+            const key = eventKey(event, index);
+            buckets[code] = buckets[code] || [];
+            buckets[code].push({ ...event, __key: key });
+        });
+        return buckets;
+    }
+
+    function renderStageTimeline(attacker) {
+        if (!stageStack) return;
+        stageStack.innerHTML = '';
+
+        const buckets = buildStageBuckets(attacker);
+        stageDefinitions.forEach(stage => {
+            const band = document.createElement('section');
+            band.className = 'stage-band';
+            band.innerHTML = `
+                <div class="stage-band-header">
+                    <div class="stage-band-title">
+                        <span class="legend-dot" style="background:${stage.color}; box-shadow:${stage.code === 'NORMAL' ? 'none' : `0 0 16px ${stage.color}`};"></span>
+                        <span>${stage.label}</span>
+                    </div>
+                    <span class="stage-badge" style="background:${stage.color}22; color:${stage.color};">${(buckets[stage.code] || []).length} events</span>
+                </div>
+            `;
+            const eventsWrap = document.createElement('div');
+            eventsWrap.className = 'stage-events';
+
+            const events = buckets[stage.code] || [];
+            if (!events.length) {
+                eventsWrap.innerHTML = '<div class="stage-empty">No events in this phase.</div>';
+            } else {
+                events.forEach(event => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = `event-card ${isThreatEvent(event) ? 'threat' : 'normal'}`;
+                    button.dataset.eventKey = event.__key;
+                    button.innerHTML = `
+                        <div class="event-card-head">
+                            <div class="event-icon">${stage.icon}</div>
+                            <div class="flex-grow-1">
+                                <div class="event-title">${event.journey_type || event.action_description || 'Event'}</div>
+                                <div class="event-meta">${event.source || 'Unknown'} • ${event.timestamp || 'N/A'} • ${event.risk_level || 'LOW'}</div>
+                            </div>
+                        </div>
+                        <div class="event-expand">
+                            <div><strong>Action:</strong> ${event.action_description || 'N/A'}</div>
+                            <div><strong>MITRE:</strong> ${event.mitre_technique || 'N/A'}</div>
+                            <div><strong>Raw Payload</strong></div>
+                            <pre>${event.payload_used || 'No payload provided.'}</pre>
+                        </div>
+                    `;
+                    button.addEventListener('click', () => selectEvent(attacker, event.__key));
+                    eventsWrap.appendChild(button);
+                });
+            }
+            band.appendChild(eventsWrap);
+            stageStack.appendChild(band);
+        });
+    }
+
+    function buildJourneyChart(attacker) {
+        const events = (attacker.timeline_data || []).map((event, index) => {
+            const stage = stageMetaFor(event);
+            return {
+                value: [stage.code, index + 1],
+                name: event.journey_type || event.action_description || `Event ${index + 1}`,
+                itemStyle: {
+                    color: stage.color,
+                    shadowBlur: isThreatEvent(event) ? 18 : 0,
+                    shadowColor: isThreatEvent(event) ? stage.color : 'transparent'
+                },
+                eventKey: eventKey(event, index),
+                payload: event.payload_used || '',
+                attack_stage: event.attack_stage || stage.label,
+                risk_level: event.risk_level || 'LOW',
+                mitre_technique: event.mitre_technique || 'N/A',
+                source: event.source || 'Unknown',
+                timestamp: event.timestamp || ''
+            };
+        });
+
+        const option = {
+            backgroundColor: 'transparent',
+            grid: { left: 90, right: 30, top: 20, bottom: 20, containLabel: true },
+            xAxis: {
+                type: 'category',
+                data: stageDefinitions.map(stage => stage.label),
+                axisLabel: { color: '#cbd5e1', fontWeight: 700 },
+                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } },
+                axisTick: { show: false }
+            },
+            yAxis: {
+                type: 'value',
+                inverse: true,
+                min: 1,
+                max: Math.max(events.length, 1),
+                interval: 1,
+                axisLabel: { color: '#94a3b8' },
+                splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } },
+                axisLine: { show: false }
+            },
+            tooltip: {
+                trigger: 'item',
+                backgroundColor: '#0f172a',
+                borderColor: 'rgba(255,255,255,0.08)',
+                textStyle: { color: '#e2e8f0' },
+                formatter(params) {
+                    const data = params.data || {};
+                    return [
+                        `<strong>${data.name || 'Event'}</strong>`,
+                        `${data.attack_stage || ''} • ${data.risk_level || ''}`,
+                        `${data.source || 'Unknown'} • ${data.timestamp || ''}`,
+                        `${data.mitre_technique || 'N/A'}`
+                    ].join('<br>');
+                }
+            },
+            series: [
+                {
+                    type: 'scatter',
+                    symbolSize: function (val, params) {
+                        return isThreatEvent((currentAttacker.timeline_data || [])[params.dataIndex] || {}) ? 22 : 14;
+                    },
+                    data: events,
+                    label: {
+                        show: true,
+                        position: 'right',
+                        color: '#cbd5e1',
+                        formatter: function (params) {
+                            return params.data.name;
+                        }
+                    }
+                }
+            ]
+        };
+
+        journeyChart.setOption(option, true);
+        journeyChart.off('click');
+        journeyChart.on('click', params => {
+            if (params.data && params.data.eventKey) {
+                selectEvent(attacker, params.data.eventKey);
+            }
+        });
+    }
+
+    function syncActiveCard(eventKeyValue) {
+        document.querySelectorAll('.event-card').forEach(card => {
+            card.classList.toggle('active', card.dataset.eventKey === eventKeyValue);
+        });
+    }
+
+    function selectEvent(attacker, key) {
+        const events = attacker.timeline_data || [];
+        const found = events.find((event, index) => eventKey(event, index) === key);
+        selectedEventKey = key;
+        syncActiveCard(key);
+        updateForensic(found || null);
+    }
+
+    function updateUrl(attackerId) {
+        const url = new URL(window.location.href);
+        if (attackerId) {
+            url.searchParams.set('focus_ip', attackerId);
+        } else {
+            url.searchParams.delete('focus_ip');
+        }
+        window.history.replaceState({}, '', url.toString());
+    }
+
+    function renderAttacker(attacker) {
+        if (!attacker) return;
+        currentAttacker = attacker;
+        updateHero(attacker);
+        renderStageTimeline(attacker);
+        buildJourneyChart(attacker);
+        const firstKey = (attacker.timeline_data || []).length ? eventKey(attacker.timeline_data[0], 0) : '';
+        selectEvent(attacker, selectedEventKey || firstKey);
+        updateUrl(attacker.attacker_id);
+    }
+
+    if (attackerSelect) {
+        attackerSelect.addEventListener('change', event => {
+            const selected = getAttackerById(event.target.value);
+            if (selected) {
+                selectedEventKey = '';
+                renderAttacker(selected);
+            }
+        });
+    }
+
+    profileCards.forEach(card => {
+        card.addEventListener('click', event => {
+            event.preventDefault();
+            const selected = getAttackerById(card.dataset.attackerId);
+            if (selected) {
+                selectedEventKey = '';
+                renderAttacker(selected);
+            }
+        });
+    });
+
+    window.addEventListener('resize', () => journeyChart.resize());
+    renderAttacker(getAttackerById(featuredAttackerId));
+</script>
+{% endblock %}
