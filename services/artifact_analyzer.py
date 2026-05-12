@@ -2,7 +2,6 @@ import os
 import time
 import shutil
 import hashlib
-import yara
 import sys
 import math
 import numpy as np
@@ -17,19 +16,27 @@ from watchdog.events import FileSystemEventHandler
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.ensemble import IsolationForest
 
-# Ensure connection to your database logic
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+# Ensure this script can be launched directly from start.sh while still
+# resolving repo-level imports such as services.* and yara_scanner.
+SERVICE_DIR = os.path.dirname(os.path.abspath(__file__))
+COWRIE_ROOT = os.path.dirname(SERVICE_DIR)
+for import_path in (COWRIE_ROOT, SERVICE_DIR):
+    if import_path not in sys.path:
+        sys.path.insert(0, import_path)
 try:
     from db import save_to_database
 except ImportError:
     print("[-] Warning: db.py not found. Database sync will be disabled.")
     def save_to_database(data): pass
+from services.sql_config import SENTINELLOGS_CONN_STR
+from services.file_analysis import build_file_analysis, persist_file_analysis, schedule_vt_lookup_update
+from yara_scanner import persist_scan_result, scan_file
 
 # --- CONFIGURATION ---
 WATCH_DIR      = "/home/cowrie/cowrie/var/lib/cowrie/downloads"
 QUARANTINE_DIR = "/home/cowrie/cowrie/data/quarantine"
-RULES_PATH     = "/home/cowrie/cowrie/services/malware_rules.yar"
 VT_API_KEY     = "YOUR_VIRUSTOTAL_API_KEY"
+CONN_STR = SENTINELLOGS_CONN_STR
 
 # --- DEDUPLICATION LOCK ---
 # Tracks SHA256 hashes currently being processed to prevent duplicate DB writes
@@ -83,16 +90,6 @@ class MultiLayerAnalyzer(FileSystemEventHandler):
             return round(entropy, 2)
         except Exception:
             return 0
-
-    def scan_yara(self, file_path):
-        if not os.path.exists(RULES_PATH):
-            return "YARA: No Rules"
-        try:
-            rules = yara.compile(RULES_PATH)
-            matches = rules.match(file_path)
-            return f"YARA Match: {matches[0].rule}" if matches else "YARA: Clean"
-        except Exception as e:
-            return f"YARA Error: {str(e)}"
 
     def get_sha256(self, file_path):
         h = hashlib.sha256()
@@ -176,7 +173,7 @@ class MultiLayerAnalyzer(FileSystemEventHandler):
             shutil.copy2(file_path, quarantine_path)
 
         # --- 4. ANALYSIS LAYERS ---
-        yara_res   = self.scan_yara(quarantine_path)
+        yara_result = scan_file(quarantine_path)
         entropy    = self.calculate_entropy(quarantine_path)
         is_anomaly = detector.check_anomaly(content)
 
@@ -216,7 +213,7 @@ class MultiLayerAnalyzer(FileSystemEventHandler):
             attack_cat  = "Forensics"
 
         # --- 6. RISK SCORING ---
-        yara_hit     = "YARA Match" in yara_res
+        yara_hit     = yara_result.get("matched", False)
         is_malicious = yara_hit or is_anomaly or entropy > 5.5
 
         if yara_hit:
@@ -240,10 +237,32 @@ class MultiLayerAnalyzer(FileSystemEventHandler):
             "AttackType": attack_type,
             "AttackCategory": attack_cat
         }
-        save_to_database(artifact_data)
+        log_id = save_to_database(artifact_data)
+        if log_id:
+            persist_scan_result(
+                CONN_STR,
+                source_type="SSH",
+                related_table="dbo.CowrieLogs",
+                related_log_id=log_id,
+                file_path=quarantine_path,
+                scan_result=yara_result,
+                related_src_ip=artifact_data["SrcIP"],
+            )
+            analysis_result = build_file_analysis(
+                quarantine_path,
+                filename=filename,
+                scan_result=yara_result,
+                source_type="SSH",
+                related_table="dbo.CowrieLogs",
+                related_log_id=log_id,
+                related_src_ip=artifact_data["SrcIP"],
+                allow_vt_query=False,
+            )
+            persist_file_analysis(analysis_result)
+            schedule_vt_lookup_update(analysis_result)
 
         print(f"[+] Classified  : {attack_type} ({level}, score={risk_score})")
-        print(f"[+] YARA        : {yara_res}")
+        print(f"[+] YARA        : {yara_result.get('scan_status')} {yara_result.get('matches', [])}")
         print(f"[+] Entropy     : {entropy}")
         print(f"[+] Anomaly     : {is_anomaly}")
         print(f"[+] Quarantined : {quarantine_path}")

@@ -379,6 +379,19 @@
             border: 1px solid rgba(239,68,68,0.24);
         }
 
+        .badge-very-critical,
+        .badge-very_critical {
+            background-color: rgba(190,18,60,0.28);
+            color: #ffd6de;
+            border: 1px solid rgba(244,63,94,0.4);
+        }
+
+        .badge-info-soft {
+            background-color: rgba(14,165,233,0.16);
+            color: #a5e7ff;
+            border: 1px solid rgba(14,165,233,0.28);
+        }
+
         .badge-high {
             background-color: rgba(245,158,11,0.18);
             color: #ffd38a;
@@ -443,7 +456,7 @@
                 <a href="{{ url_for('overview', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'overview' %}active{% endif %}"><i class="fa-solid fa-gauge-high"></i><span>Overview</span></a>
                 <a href="{{ url_for('live_monitor', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'live_monitor' %}active{% endif %}"><i class="fa-solid fa-wave-square"></i><span>Live Monitor</span></a>
                 <a href="{{ url_for('analytics', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'analytics' %}active{% endif %}"><i class="fa-solid fa-chart-pie"></i><span>Attack Analytics</span></a>
-                <a href="{{ url_for('attack_path') }}" class="nav-link-soc {% if page == 'attack_path' %}active{% endif %}"><i class="fa-solid fa-route"></i><span>Attack Path</span></a>
+                <a href="{{ url_for('attack_path') }}" class="nav-link-soc {% if page == 'attack_path' %}active{% endif %}"><i class="fa-solid fa-route"></i><span>Attacker Profiling</span></a>
                 <a href="{{ url_for('threat_intel', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'threat_intel' %}active{% endif %}"><i class="fa-solid fa-shield-halved"></i><span>Threat Intel</span></a>
                 <a href="{{ url_for('geo_view', refresh=request.args.get('refresh')) }}" class="nav-link-soc {% if page == 'geo' %}active{% endif %}"><i class="fa-solid fa-earth-asia"></i><span>Geo View</span></a>
                 <a href="{{ url_for('reports_center') }}" class="nav-link-soc {% if page == 'reports' %}active{% endif %}" data-panel-target="report-panel"><i class="fa-solid fa-file-shield"></i><span>Reports</span></a>
@@ -463,7 +476,7 @@
                 </div>
             </div>
 
-            {% if page not in ['live_monitor', 'reports'] %}
+            {% if page not in ['live_monitor', 'reports', 'geo', 'threat_intel'] %}
             <form class="filter-panel mb-4" method="GET">
                 <input type="hidden" name="active_feed" id="active_feed" value="{{ request.args.get('active_feed', '') }}">
                 <div class="row g-3">
@@ -524,6 +537,7 @@
                         <label class="form-label">Risk Level</label>
                         <select class="form-select" name="risk">
                             <option value="ALL" {% if filters.risk_filter == 'ALL' %}selected{% endif %}>All</option>
+                            <option value="VERY_CRITICAL" {% if filters.risk_filter == 'VERY_CRITICAL' %}selected{% endif %}>VERY CRITICAL</option>
                             <option value="CRITICAL" {% if filters.risk_filter == 'CRITICAL' %}selected{% endif %}>CRITICAL</option>
                             <option value="HIGH" {% if filters.risk_filter == 'HIGH' %}selected{% endif %}>HIGH</option>
                             <option value="MEDIUM" {% if filters.risk_filter == 'MEDIUM' %}selected{% endif %}>MEDIUM</option>
@@ -538,6 +552,21 @@
                             <option value="30" {% if refresh_seconds == '30' %}selected{% endif %}>30 Seconds</option>
                             <option value="60" {% if refresh_seconds == '60' %}selected{% endif %}>1 Minute</option>
                             <option value="300" {% if refresh_seconds == '300' %}selected{% endif %}>5 Minutes</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">YARA</label>
+                        <select class="form-select" name="yara">
+                            <option value="ALL" {% if filters.yara_filter == 'ALL' %}selected{% endif %}>All</option>
+                            <option value="MATCHED" {% if filters.yara_filter == 'MATCHED' %}selected{% endif %}>Matched</option>
+                            <option value="CLEAN" {% if filters.yara_filter == 'CLEAN' %}selected{% endif %}>Clean / no match</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Uploads</label>
+                        <select class="form-select" name="upload">
+                            <option value="ALL" {% if filters.upload_filter == 'ALL' %}selected{% endif %}>All</option>
+                            <option value="SUSPICIOUS" {% if filters.upload_filter == 'SUSPICIOUS' %}selected{% endif %}>Suspicious files</option>
                         </select>
                     </div>
                     <div class="col-12 d-flex justify-content-end">

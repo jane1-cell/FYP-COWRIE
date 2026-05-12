@@ -7,13 +7,22 @@ import uuid
 import html
 import time
 import secrets
+import hashlib
 from datetime import datetime
 from werkzeug.utils import secure_filename
 import sys
 sys.path.append("/home/cowrie/cowrie")
 from services.geo import enrich_ip
 from services.detection_taxonomy import map_owasp_top10
+from services.file_analysis import (
+    build_file_analysis,
+    persist_file_analysis,
+    schedule_vt_lookup_update,
+    update_web_log_file_analysis,
+)
+from services.sql_config import SENTINELLOGS_CONN_STR, connect_decoydb, connect_sentinellogs
 import pytz
+from yara_scanner import persist_scan_result, scan_file
 
 app = Flask(__name__)
 
@@ -34,24 +43,6 @@ FAKE_USERS = {
     "finance_manager": "Finance@2025",
     "support": "Support@123"
 }
-
-CONN_STR = (
-    "DRIVER={ODBC Driver 17 for SQL Server};"
-    "SERVER=192.168.220.1,1433;"
-    "DATABASE=SentinelLogs;"
-    "UID=Cowrie;"
-    "PWD=Cowrie123!;"
-    "TrustServerCertificate=yes;"
-)
-
-DECOY_CONN_STR = (
-    "DRIVER={ODBC Driver 17 for SQL Server};"
-    "SERVER=192.168.220.1,1433;"
-    "DATABASE=HoneypotDecoyDB;"
-    "UID=Cowrie;"
-    "PWD=Cowrie123!;"
-    "TrustServerCertificate=yes;"
-)
 
 SQLI_PATTERNS = [
     r"(?i)\bunion\b.*\bselect\b",
@@ -222,10 +213,109 @@ ATTACK_ENRICHMENT = {
 }
 
 def get_db_connection():
-    return pyodbc.connect(CONN_STR)
+    return connect_sentinellogs()
 
 def get_decoy_db_connection():
-    return pyodbc.connect(DECOY_CONN_STR)
+    return connect_decoydb()
+
+
+def compute_file_sha256(file_path: str) -> str:
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as handle:
+        while True:
+            chunk = handle.read(8192)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def derive_upload_risk(scan_result: dict, extension_suspicious: bool, analysis_result: dict | None = None) -> tuple[int, str]:
+    if analysis_result:
+        return analysis_result.get("risk_score", 25), analysis_result.get("risk_level", "LOW")
+    if scan_result.get("matched") and extension_suspicious:
+        return 100, "CRITICAL"
+    if scan_result.get("matched"):
+        return 96, "CRITICAL"
+    if extension_suspicious:
+        return 82, "HIGH"
+    return 25, "LOW"
+
+
+def update_web_log_with_scan(
+    log_id: int,
+    save_path: str,
+    filename: str,
+    scan_result: dict,
+    extension_suspicious: bool,
+    analysis_result: dict | None = None,
+) -> None:
+    if analysis_result:
+        update_web_log_file_analysis(log_id, analysis_result, append_notes=True)
+
+    conn = connect_sentinellogs()
+    try:
+        cursor = conn.cursor()
+        matched_rules = ", ".join(match["rule_name"] for match in scan_result.get("matches", []))
+        severity = scan_result.get("overall_severity", "LOW")
+        status = scan_result.get("scan_status", "ERROR")
+        description = " | ".join(match["description"] for match in scan_result.get("matches", []))
+        file_hash = (
+            analysis_result.get("file_sha256")
+            if analysis_result
+            else scan_result.get("file_hash") or compute_file_sha256(save_path)
+        )
+        risk_score, risk_level = derive_upload_risk(scan_result, extension_suspicious, analysis_result)
+        notes_suffix = (
+            f" | YARA Status={status}"
+            f" | YARA Severity={severity}"
+            f" | YARA Rules={matched_rules or 'None'}"
+            f" | FileHash={file_hash}"
+        )
+        if analysis_result:
+            notes_suffix += (
+                f" | MIME={analysis_result.get('mime_type', '')}"
+                f" | MIMEMismatch={bool(analysis_result.get('mime_mismatch'))}"
+                f" | VT={analysis_result.get('vt_verdict', 'NOT_QUERIED')}"
+                f" | VTDetections={analysis_result.get('vt_detection_count', 0)}"
+            )
+        if description:
+            notes_suffix += f" | YARA Description={description}"
+
+        cursor.execute(
+            """
+            UPDATE dbo.WebHoneypotLogs
+            SET RiskScore = CASE WHEN RiskScore < ? THEN ? ELSE RiskScore END,
+                RiskLevel = CASE
+                    WHEN ? = 'VERY_CRITICAL' THEN 'VERY_CRITICAL'
+                    WHEN RiskLevel = 'VERY_CRITICAL' THEN RiskLevel
+                    WHEN ? = 'CRITICAL' THEN 'CRITICAL'
+                    WHEN RiskLevel = 'CRITICAL' THEN RiskLevel
+                    WHEN ? = 'HIGH' THEN 'HIGH'
+                    ELSE RiskLevel
+                END,
+                AttackType = CASE
+                    WHEN ? = 'MATCHED' OR ? = 1 THEN 'Malicious File Upload'
+                    ELSE AttackType
+                END,
+                Notes = COALESCE(Notes, '') + ?
+            WHERE LogID = ?
+            """,
+            (
+                risk_score,
+                risk_score,
+                risk_level,
+                risk_level,
+                risk_level,
+                status,
+                1 if extension_suspicious else 0,
+                notes_suffix,
+                log_id,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
 def get_client_ip():
     if request.headers.get("X-Forwarded-For"):
@@ -856,9 +946,9 @@ def classify_request(path, method, payload, username=None, password=None, upload
         if ext in MALICIOUS_EXTENSIONS or any(x in lower_name for x in MALICIOUS_FILENAMES):
             attack_type = "Malicious File Upload"
             attack_category = "Web Attack"
-            risk_score = 95
-            risk_level = "CRITICAL"
-            notes = "Suspicious file upload detected."
+            risk_score = 82
+            risk_level = "HIGH"
+            notes = "Suspicious file upload detected based on filename or extension."
 
     enrichment = build_attack_enrichment(attack_type=attack_type, path=path, payload=payload)
     base_mapping = ATTACK_ENRICHMENT.get(attack_type, ATTACK_ENRICHMENT["Normal Interaction"])
@@ -951,6 +1041,7 @@ def log_event(method, path, query_string="", username="", password="", payload="
      Country, CountryCode, Region, City, Latitude, Longitude, ASN, GeoLabel,
      TI_Source, TI_AbuseConfidence, TI_TotalReports, TI_LastReportedAt,
      TI_ISP, TI_UsageType, TI_CountryName, TI_IsWhitelisted)
+    OUTPUT INSERTED.LogID
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """, (
 datetime.now(kl_tz),    "WEB",
@@ -992,11 +1083,14 @@ datetime.now(kl_tz),    "WEB",
     ti["country_name"],
     ti["is_whitelisted"]
 ))
+        inserted = cursor.fetchone()
         conn.commit()
         cursor.close()
         conn.close()
+        return inserted[0] if inserted else None
     except Exception as e:
         print("Logging error:", e)
+        return None
 
 @app.before_request
 def detect_background_scans():
@@ -1621,13 +1715,52 @@ def upload():
             save_path = os.path.join(UPLOAD_FOLDER, filename)
             uploaded_file.save(save_path)
 
-            log_event(
+            log_id = log_event(
                 method="POST",
                 path="/upload",
                 payload=f"filename={filename}",
                 upload_filename=filename,
                 response_code=200
             )
+            extension_suspicious = (
+                os.path.splitext(filename.lower())[1] in MALICIOUS_EXTENSIONS
+                or any(token in filename.lower() for token in MALICIOUS_FILENAMES)
+            )
+            scan_result = scan_file(save_path)
+            analysis_result = build_file_analysis(
+                save_path,
+                filename=filename,
+                scan_result=scan_result,
+                source_type="WEB",
+                related_table="dbo.WebHoneypotLogs",
+                related_log_id=log_id,
+                related_session_id=get_session_id(),
+                related_src_ip=get_client_ip(),
+                suspicious_extensions=MALICIOUS_EXTENSIONS,
+                suspicious_keywords=set(MALICIOUS_FILENAMES),
+                allow_vt_query=False,
+            )
+            if log_id:
+                persist_file_analysis(analysis_result)
+                update_web_log_with_scan(
+                    log_id,
+                    save_path,
+                    filename,
+                    scan_result,
+                    extension_suspicious,
+                    analysis_result=analysis_result,
+                )
+                persist_scan_result(
+                    SENTINELLOGS_CONN_STR,
+                    source_type="WEB",
+                    related_table="dbo.WebHoneypotLogs",
+                    related_log_id=log_id,
+                    file_path=save_path,
+                    scan_result=scan_result,
+                    related_session_id=get_session_id(),
+                    related_src_ip=get_client_ip(),
+                )
+                schedule_vt_lookup_update(analysis_result)
             flash("Document uploaded successfully.", "success")
         else:
             flash("No file selected.", "warning")

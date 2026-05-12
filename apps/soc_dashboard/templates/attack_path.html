@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sentinel Watcher | Attacker Profiling & Attack Path</title>
+    <title>Sentinel Watcher | Attacker Profiling</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
         :root {
@@ -213,18 +213,6 @@
             font-size: clamp(1.35rem, 2vw, 2rem);
             letter-spacing: 0.02em;
             text-transform: uppercase;
-        }
-
-        .analyst-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            padding: 9px 12px;
-            border-radius: 999px;
-            background: rgba(255,255,255,0.04);
-            border: 1px solid rgba(255,255,255,0.08);
-            color: #dbeafe;
-            font-weight: 800;
         }
 
         .summary-bar,
@@ -804,8 +792,7 @@
             font-size: 0.76rem;
         }
 
-        .queue-score,
-        .persona-pill {
+        .queue-score {
             display: inline-flex;
             align-items: center;
             gap: 6px;
@@ -819,12 +806,6 @@
             color: #fecaca;
             background: rgba(239,68,68,0.14);
             border: 1px solid rgba(239,68,68,0.28);
-        }
-
-        .persona-pill {
-            color: #bae6fd;
-            background: rgba(56,189,248,0.12);
-            border: 1px solid rgba(56,189,248,0.22);
         }
 
         .graph-card {
@@ -1141,7 +1122,7 @@
             <a href="{{ url_for('overview', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-gauge-high"></i> Overview</a>
             <a href="{{ url_for('live_monitor', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-wave-square"></i> Live Monitor</a>
             <a href="{{ url_for('analytics', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-chart-pie"></i> Attack Analytics</a>
-            <a class="active" href="{{ url_for('attack_path') }}"><i class="fa-solid fa-route"></i> Attack Path</a>
+            <a class="active" href="{{ url_for('attack_path') }}"><i class="fa-solid fa-route"></i> Attacker Profiling</a>
             <a href="{{ url_for('threat_intel', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-shield-halved"></i> Threat Intel</a>
             <a href="{{ url_for('geo_view', refresh=request.args.get('refresh')) }}"><i class="fa-solid fa-earth-asia"></i> Geo View</a>
             <a href="{{ url_for('reports_center') }}"><i class="fa-solid fa-file-shield"></i> Reports</a>
@@ -1162,12 +1143,11 @@
                         <span><span class="country-flag" data-country-code="{{ attacker.country_code }}"></span> {{ attacker.ip }}</span>
                         <span class="queue-score">{{ attacker.risk_score }}</span>
                     </div>
+                    {% if attacker.cross_channel %}
                     <div class="queue-meta">
-                        <span>{{ attacker.persona }}</span>
-                        {% if attacker.cross_channel %}
                         <span title="Cross-Channel Actor"><i class="fa-solid fa-link"></i> Web + SSH</span>
-                        {% endif %}
                     </div>
+                    {% endif %}
                 </button>
                 {% endfor %}
             </div>
@@ -1194,8 +1174,7 @@
 
     <main class="main">
         <div class="topline">
-            <h1 class="page-title">Attacker Profiling & Attack Path View</h1>
-            <div class="analyst-pill"><i class="fa-regular fa-circle-user"></i> Analyst</div>
+            <h1 class="page-title">Attacker Profiling</h1>
         </div>
 
         <section class="summary-bar" aria-label="Selected attacker summary">
@@ -1219,11 +1198,6 @@
                 <span class="label">Total / Systems</span>
                 <span class="value" id="summary-total">{{ attack_path.attacker.total_events }} events / {{ attack_path.attacker.systems_touched }} systems</span>
             </div>
-            <div class="summary-item">
-                <span class="label">Persona</span>
-                <span class="persona-pill" id="persona-pill">{{ attack_path.attacker.persona }}</span>
-            </div>
-            <a class="export-btn" href="{{ url_for('download_executive_report') }}"><i class="fa-solid fa-download"></i> Export Report</a>
         </section>
 
         <form class="attacker-switcher" method="GET">
@@ -1271,10 +1245,10 @@
             <section class="graph-card">
                 <div class="section-head">
                     <div>
-                        <div class="section-title">Attack Path Timeline</div>
+                        <div class="section-title">Attacker Profiling Timeline</div>
                     </div>
                     <div class="help-control" id="attackPathHelp">
-                        <button class="help-button" type="button" aria-expanded="false" aria-controls="attackPathHelpText" aria-label="Show Attack Path information">?</button>
+                        <button class="help-button" type="button" aria-expanded="false" aria-controls="attackPathHelpText" aria-label="Show Attacker Profiling information">?</button>
                         <div class="help-popover" id="attackPathHelpText">Correlated actions from the same attacker IP/session across web honeypot, Cowrie SSH, and simulated internal assets.</div>
                     </div>
                 </div>
@@ -1338,7 +1312,6 @@
                 <section class="profile-card">
                     <div class="section-title">Attacker Profile</div>
                     <div class="profile-metric"><span>IP Address</span><strong id="profile-ip">{{ attack_path.attacker.ip }}</strong></div>
-                    <div class="profile-metric"><span>Persona</span><strong id="profile-persona">{{ attack_path.attacker.persona }}</strong></div>
                     <div class="profile-metric"><span>Source Type</span><strong id="profile-source">{{ attack_path.attacker.source_type }}</strong></div>
                     <div class="profile-metric"><span>First Seen</span><strong id="profile-first">{{ attack_path.attacker.first_seen }}</strong></div>
                     <div class="profile-metric"><span>Last Seen</span><strong id="profile-last">{{ attack_path.attacker.last_seen }}</strong></div>
@@ -1704,10 +1677,7 @@
                     <span><span>${countryFlag(attacker.country_code)}</span> ${escapeHtml(attacker.ip)}</span>
                     <span class="queue-score">${escapeHtml(attacker.risk_score)}</span>
                 </div>
-                <div class="queue-meta">
-                    <span>${escapeHtml(attacker.persona)}</span>
-                    ${attacker.cross_channel ? '<span title="Cross-Channel Actor"><i class="fa-solid fa-link"></i> Web + SSH</span>' : ""}
-                </div>
+                ${attacker.cross_channel ? '<div class="queue-meta"><span title="Cross-Channel Actor"><i class="fa-solid fa-link"></i> Web + SSH</span></div>' : ""}
             </button>
         `).join("");
         queue.querySelectorAll(".queue-item").forEach((button) => {
@@ -1722,10 +1692,8 @@
         setText("summary-first", attacker.first_seen || "N/A");
         setText("summary-last", attacker.last_seen || "N/A");
         setText("summary-total", `${attacker.total_events || 0} events / ${attacker.systems_touched || 0} systems`);
-        setText("persona-pill", attacker.persona || "Unknown Persona");
 
         setText("profile-ip", attacker.ip || "No attacker selected");
-        setText("profile-persona", attacker.persona || "Unknown");
         setText("profile-source", attacker.source_type || "N/A");
         setText("profile-first", attacker.first_seen || "N/A");
         setText("profile-last", attacker.last_seen || "N/A");
@@ -1862,7 +1830,7 @@
 
         const response = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
         if (!response.ok) {
-            throw new Error(`Attack Path API returned ${response.status}`);
+            throw new Error(`Attacker Profiling API returned ${response.status}`);
         }
         const payload = await response.json();
         renderInvestigation(payload.story);

@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 sys.path.append("/home/cowrie/cowrie")
 from services.geo import enrich_ip
+from services.sql_config import SENTINELLOGS_CONN_STR
 from services.threat_intel import lookup_abuseipdb
 
 LOG_FILE = "/home/cowrie/cowrie/var/log/cowrie/cowrie.json"
@@ -20,14 +21,7 @@ ALLOWED_EVENTS = {
     "cowrie.client.fingerprint",
 }
 
-CONN_STR = (
-    "DRIVER={ODBC Driver 17 for SQL Server};"
-    "SERVER=192.168.220.1,1433;"
-    "DATABASE=SentinelLogs;"
-    "UID=Cowrie;"
-    "PWD=Cowrie123!;"
-    "TrustServerCertificate=yes;"
-)
+CONN_STR = SENTINELLOGS_CONN_STR
 
 USE_EXTERNAL_ENRICHMENT = os.getenv("COWRIE_USE_EXTERNAL_ENRICHMENT", "0").lower() in {
     "1",
@@ -50,6 +44,27 @@ PUBLIC_GEO_PROFILES = [
     {"country": "Netherlands", "country_code": "NL", "region": "North Holland", "city": "Amsterdam", "latitude": 52.3676, "longitude": 4.9041, "asn": "AS1136 KPN B.V."},
 ]
 
+STATIC_IP_GEO = {
+    "192.168.106.1": {"country": "Malaysia", "country_code": "MY", "region": "Kuala Lumpur", "city": "Kuala Lumpur Lab", "latitude": 3.1390, "longitude": 101.6869, "asn": "Private Lab Network"},
+    "8.8.8.8": {"country": "United States", "country_code": "US", "region": "California", "city": "Mountain View", "latitude": 37.3861, "longitude": -122.0839, "asn": "AS15169 Google LLC"},
+    "8.8.4.4": {"country": "United States", "country_code": "US", "region": "California", "city": "Mountain View", "latitude": 37.3861, "longitude": -122.0839, "asn": "AS15169 Google LLC"},
+    "1.1.1.1": {"country": "Australia", "country_code": "AU", "region": "New South Wales", "city": "Sydney", "latitude": -33.8688, "longitude": 151.2093, "asn": "AS13335 Cloudflare, Inc."},
+    "1.0.0.1": {"country": "Australia", "country_code": "AU", "region": "New South Wales", "city": "Sydney", "latitude": -33.8688, "longitude": 151.2093, "asn": "AS13335 Cloudflare, Inc."},
+}
+
+
+def profile_to_geo(profile):
+    return {
+        "country": profile["country"],
+        "country_code": profile["country_code"],
+        "region": profile["region"],
+        "city": profile["city"],
+        "latitude": profile["latitude"],
+        "longitude": profile["longitude"],
+        "asn": profile["asn"],
+        "geo_label": f'{profile["city"]}, {profile["region"]}, {profile["country"]}',
+    }
+
 
 def build_geo_fallback(ip: str):
     default_result = {
@@ -68,6 +83,9 @@ def build_geo_fallback(ip: str):
 
     try:
         ip_obj = ipaddress.ip_address(ip)
+        static_profile = STATIC_IP_GEO.get(ip)
+        if static_profile:
+            return profile_to_geo(static_profile)
         if ip_obj.is_private or ip_obj.is_loopback:
             return {
                 "country": "Lab / Internal",
@@ -81,16 +99,7 @@ def build_geo_fallback(ip: str):
             }
         digest = hashlib.sha256(ip.encode("utf-8")).digest()
         profile = PUBLIC_GEO_PROFILES[digest[0] % len(PUBLIC_GEO_PROFILES)]
-        return {
-            "country": profile["country"],
-            "country_code": profile["country_code"],
-            "region": profile["region"],
-            "city": profile["city"],
-            "latitude": profile["latitude"],
-            "longitude": profile["longitude"],
-            "asn": profile["asn"],
-            "geo_label": f'{profile["city"]}, {profile["region"]}, {profile["country"]}',
-        }
+        return profile_to_geo(profile)
     except Exception:
         return default_result
 

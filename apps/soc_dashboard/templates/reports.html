@@ -336,13 +336,9 @@
                 </div>
                 <div class="col-md-2">
                     <label class="report-control-label" for="scheduleTime">Time</label>
-                    <input class="form-control report-input" id="scheduleTime" name="generation_time" type="time" value="09:00">
+                    <input class="form-control report-input" id="scheduleTime" name="generation_time" type="time" step="60" required>
                 </div>
-                <div class="col-md-4">
-                    <label class="report-control-label" for="scheduleEmail">Recipient Email</label>
-                    <input class="form-control report-input" id="scheduleEmail" name="recipient_email" placeholder="security@example.com" type="email">
-                </div>
-                <div class="col-md-2 d-flex align-items-end">
+                <div class="col-md-4 d-flex align-items-end">
                     <button class="report-generate-btn" id="reportScheduleButton" type="submit">
                         <i class="fa-solid fa-clock"></i>
                         <span>Schedule</span>
@@ -414,6 +410,7 @@
 
     const form = document.getElementById("reportGenerateForm");
     const scheduleForm = document.getElementById("reportScheduleForm");
+    const scheduleTime = document.getElementById("scheduleTime");
     const button = document.getElementById("reportGenerateButton");
     const spinner = document.getElementById("reportGenerateSpinner");
     const progressBar = document.getElementById("reportProgressBar");
@@ -427,6 +424,7 @@
     const reportStartDateGroup = document.getElementById("reportStartDateGroup");
     const reportEndDateGroup = document.getElementById("reportEndDateGroup");
     const reportDateHelp = document.getElementById("reportDateHelp");
+    let schedulePollTimer = null;
 
     const openNativeDatePicker = (input) => {
         input.focus();
@@ -604,10 +602,20 @@
 
     scheduleForm.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if ((reportDateRange.value === "custom" || reportType.value === "custom") && !validateDateRange()) {
+            return;
+        }
+        if (!scheduleForm.checkValidity()) {
+            scheduleForm.reportValidity();
+            return;
+        }
         scheduleStatusLine.textContent = "Creating scheduled report...";
         try {
             const formData = new FormData(scheduleForm);
             formData.set("report_type", document.getElementById("reportType").value);
+            formData.set("date_range", document.getElementById("reportDateRange").value);
+            formData.set("start_date", document.getElementById("reportStartDate").value);
+            formData.set("end_date", document.getElementById("reportEndDate").value);
             formData.set("severity_filter", document.getElementById("reportSeverity").value);
             formData.set("attack_phase_filter", document.getElementById("reportPhase").value);
             const response = await fetch("{{ url_for('schedule_report') }}", {
@@ -619,7 +627,21 @@
             if (!response.ok || payload.status !== "ok") {
                 throw new Error(payload.message || "Schedule failed.");
             }
-            scheduleStatusLine.textContent = `Scheduled. Next run: ${payload.schedule.next_run_time}`;
+            scheduleStatusLine.textContent = `Scheduled for ${payload.schedule.generation_time}. Next run: ${payload.schedule.next_run_time}`;
+            if (schedulePollTimer) {
+                window.clearTimeout(schedulePollTimer);
+            }
+            const nextRun = new Date(String(payload.schedule.next_run_time).replace(" ", "T"));
+            const delay = Number.isNaN(nextRun.getTime()) ? 65000 : Math.max(2000, nextRun.getTime() - Date.now() + 2000);
+            schedulePollTimer = window.setTimeout(async () => {
+                scheduleStatusLine.textContent = "Checking for scheduled report output...";
+                try {
+                    await refreshHistory();
+                    scheduleStatusLine.textContent = "Schedule check complete. Report history refreshed.";
+                } catch (error) {
+                    scheduleStatusLine.textContent = `Scheduled, but history refresh failed: ${error.message}`;
+                }
+            }, delay);
         } catch (error) {
             scheduleStatusLine.textContent = `Error: ${error.message}`;
         }

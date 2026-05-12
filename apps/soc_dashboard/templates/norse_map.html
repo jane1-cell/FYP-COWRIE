@@ -8,8 +8,8 @@
 
     .norse-shell {
         position: relative;
-        min-height: 520px;
-        height: calc(100vh - 430px);
+        min-height: 700px;
+        height: calc(100vh - 250px);
         margin-bottom: 18px;
         border: 1px solid rgba(0, 242, 255, 0.24);
         border-radius: 8px;
@@ -74,8 +74,9 @@
         inset: 0;
         width: 100%;
         height: 100%;
-        min-height: 520px;
+        min-height: 700px;
         background: #00050a;
+        cursor: default;
     }
 
     .norse-feed {
@@ -106,8 +107,24 @@
     }
 
     .norse-feed-scroll {
-        max-height: 190px;
-        overflow: hidden;
+        max-height: 260px;
+        overflow: auto;
+        scrollbar-color: rgba(0, 242, 255, 0.58) rgba(0, 8, 12, 0.72);
+        scrollbar-width: thin;
+    }
+
+    .norse-feed-scroll::-webkit-scrollbar {
+        width: 9px;
+        height: 9px;
+    }
+
+    .norse-feed-scroll::-webkit-scrollbar-track {
+        background: rgba(0, 8, 12, 0.72);
+    }
+
+    .norse-feed-scroll::-webkit-scrollbar-thumb {
+        background: rgba(0, 242, 255, 0.58);
+        border-radius: 999px;
     }
 
     .norse-feed table {
@@ -167,12 +184,12 @@
 
     @media (max-width: 767px) {
         .norse-shell {
-            height: 60vh;
-            min-height: 420px;
+            height: 68vh;
+            min-height: 520px;
         }
 
         #norseThreatMap {
-            min-height: 420px;
+            min-height: 520px;
         }
 
         .norse-map-header {
@@ -193,28 +210,24 @@
         <div class="card-custom metric-card metric-total">
             <div class="metric-label">Countries Seen</div>
             <div class="metric-value">{{ top_countries|length }}</div>
-            <div class="metric-note">Geolocated origins in the active window.</div>
         </div>
     </div>
     <div class="col-md-3">
         <div class="card-custom metric-card metric-critical">
             <div class="metric-label">Active Flight Lines</div>
             <div class="metric-value" id="liveLineCount">{{ stats.active_arcs or 0 }}</div>
-            <div class="metric-note">Inbound attacks plotted toward Malaysia.</div>
         </div>
     </div>
     <div class="col-md-3">
         <div class="card-custom metric-card metric-high">
             <div class="metric-label">Tracked Origins</div>
             <div class="metric-value" id="liveOriginCount">{{ stats.tracked_origins or 0 }}</div>
-            <div class="metric-note">Unique attacker coordinates in the feed.</div>
         </div>
     </div>
     <div class="col-md-3">
         <div class="card-custom metric-card metric-unique">
             <div class="metric-label">Target</div>
             <div class="metric-value" style="font-size:1.2rem;">Malaysia</div>
-            <div class="metric-note">3.1390, 101.6869</div>
         </div>
     </div>
 </div>
@@ -270,6 +283,7 @@
     const WORLD_GEOJSON_URL = 'https://cdn.jsdelivr.net/npm/echarts-countries-js@1.0.5/new-world.geojson';
     const MAP_NAME = 'world';
     const MALAYSIA_TARGET = [101.6869, 3.1390];
+    const LIVE_FEED_REFRESH_MS = 5000;
     const mapElement = document.getElementById('norseThreatMap');
     const feedBody = document.getElementById('norseAttackFeed');
     const feedScroll = document.getElementById('norseFeedScroll');
@@ -286,7 +300,10 @@
     const threatChart = echarts.init(mapElement, null, { renderer: 'canvas' });
     let isMapReady = false;
     let cachedAttacks = [];
-    let feedScrollTimer = null;
+    let countryNameIndex = {};
+    let countryPointIndex = {};
+    let activeCountryDetails = {};
+    let roamRefreshFrame = null;
 
     var option = {
         backgroundColor: '#00050a',
@@ -303,19 +320,32 @@
             },
             formatter(params) {
                 const data = params.data || {};
+                const countryDetail = activeCountryDetails[params.name];
+                if (countryDetail) {
+                    return [
+                        `<strong>${escapeHtml(countryDetail.country || params.name)}</strong>`,
+                        `Events: ${escapeHtml(countryDetail.event_count ?? 0)}`,
+                        `Source IPs: ${escapeHtml(countryDetail.source_count ?? 0)}`,
+                        `Max Risk Score: ${escapeHtml(countryDetail.risk_score ?? 0)}`,
+                    ].join('<br>');
+                }
                 if (params.seriesType === 'lines') {
                     return [
-                        `<strong>${escapeHtml(data.ip || 'Unknown IP')}</strong>`,
+                        `<strong>${escapeHtml(data.country || data.location || 'Unknown country')}</strong>`,
                         `Origin: ${escapeHtml(data.location || 'Unknown')}`,
-                        `Risk Score: ${escapeHtml(data.risk_score ?? 0)}`,
+                        `Events: ${escapeHtml(data.event_count ?? 0)}`,
+                        `Source IPs: ${escapeHtml(data.source_count ?? 0)}`,
+                        `Max Risk Score: ${escapeHtml(data.risk_score ?? 0)}`,
                         `Target: Malaysia`,
                     ].join('<br>');
                 }
-                if (data.ip) {
+                if (data.ip || data.country) {
                     return [
-                        `<strong>${escapeHtml(data.ip)}</strong>`,
+                        `<strong>${escapeHtml(data.country || data.location || data.ip)}</strong>`,
                         `Location: ${escapeHtml(data.location || 'Unknown')}`,
-                        `Risk Score: ${escapeHtml(data.risk_score ?? 0)}`,
+                        `Events: ${escapeHtml(data.event_count ?? 0)}`,
+                        `Source IPs: ${escapeHtml(data.source_count ?? 0)}`,
+                        `Max Risk Score: ${escapeHtml(data.risk_score ?? 0)}`,
                     ].join('<br>');
                 }
                 return escapeHtml(params.name || '');
@@ -323,11 +353,15 @@
         },
         geo: {
             map: MAP_NAME,
-            roam: true,
+            roam: false,
             silent: false,
             aspectScale: 0.75,
-            center: [115, 25],
-            zoom: 1.5,
+            left: 24,
+            right: 24,
+            top: 62,
+            bottom: 24,
+            zlevel: 0,
+            z: 0,
             scaleLimit: { min: 1, max: 10 },
             label: { show: false },
             itemStyle: {
@@ -351,14 +385,14 @@
                 type: 'lines',
                 coordinateSystem: 'geo',
                 geoIndex: 0,
-                zlevel: 2,
+                z: 7,
                 silent: true,
                 data: [],
                 lineStyle: {
-                    width: 0.5,
+                    width: 1.2,
                     curveness: 0.3,
                     color: '#00f2ff',
-                    opacity: 0.2,
+                    opacity: 0.68,
                 },
             },
             {
@@ -367,28 +401,28 @@
                 type: 'lines',
                 coordinateSystem: 'geo',
                 geoIndex: 0,
-                zlevel: 3,
+                z: 8,
                 data: [],
                 effect: {
                     show: true,
                     period: 4,
                     trailLength: 0.7,
                     symbol: 'circle',
-                    symbolSize: 3,
+                    symbolSize: 4,
                     color: '#fff',
                 },
                 lineStyle: {
-                    width: 0.5,
+                    width: 1.2,
                     curveness: 0.3,
                     color: '#00f2ff',
-                    opacity: 0.2,
+                    opacity: 0.74,
                 },
                 emphasis: {
                     lineStyle: {
-                        width: 0.5,
+                        width: 1.6,
                         curveness: 0.3,
                         color: '#00f2ff',
-                        opacity: 0.35,
+                        opacity: 0.92,
                     },
                 },
                 progressiveThreshold: 500,
@@ -400,13 +434,8 @@
                 type: 'effectScatter',
                 coordinateSystem: 'geo',
                 geoIndex: 0,
-                zlevel: 5,
-                data: [{
-                    name: targetNode.name,
-                    value: [...MALAYSIA_TARGET, 100],
-                    location: targetNode.city,
-                    risk_score: 100,
-                }],
+                z: 5,
+                data: [],
                 symbolSize: 9,
                 rippleEffect: {
                     brushType: 'stroke',
@@ -433,7 +462,7 @@
                 type: 'effectScatter',
                 coordinateSystem: 'geo',
                 geoIndex: 0,
-                zlevel: 4,
+                z: 4,
                 data: [],
                 symbolSize(value) {
                     const score = Number(value?.[2] || 0);
@@ -449,6 +478,19 @@
                     shadowBlur: 12,
                     shadowColor: '#00f2ff',
                 },
+                label: {
+                    show: true,
+                    formatter(params) {
+                        return params.data?.country || params.name || '';
+                    },
+                    position: 'right',
+                    color: '#dffbff',
+                    fontFamily: 'Consolas, Monaco, monospace',
+                    fontSize: 10,
+                    fontWeight: 800,
+                    textBorderColor: '#00050a',
+                    textBorderWidth: 3,
+                },
             },
             {
                 id: 'malaysia-impact-red',
@@ -456,13 +498,8 @@
                 type: 'effectScatter',
                 coordinateSystem: 'geo',
                 geoIndex: 0,
-                zlevel: 6,
-                data: [{
-                    name: targetNode.name,
-                    value: [...MALAYSIA_TARGET, 100],
-                    location: targetNode.city,
-                    risk_score: 100,
-                }],
+                z: 6,
+                data: [],
                 symbolSize: 5,
                 rippleEffect: {
                     brushType: 'stroke',
@@ -492,18 +529,273 @@
         return Number.isFinite(parsed) ? parsed : null;
     }
 
+    function countryKey(value) {
+        return String(value || '')
+            .trim()
+            .toUpperCase()
+            .replace(/^THE\s+/, '')
+            .replace(/\s+/g, ' ');
+    }
+
+    function buildCountryNameIndex(worldGeoJson) {
+        const index = {};
+        (worldGeoJson.features || []).forEach((feature) => {
+            const properties = feature.properties || {};
+            const displayName = properties.name || properties.NAME || properties.admin || properties.ADMIN;
+            if (!displayName) {
+                return;
+            }
+            [
+                displayName,
+                properties.name,
+                properties.NAME,
+                properties.name_long,
+                properties.NAME_LONG,
+                properties.admin,
+                properties.ADMIN,
+                properties.sovereignt,
+                properties.SOVEREIGNT,
+                properties.iso_a2,
+                properties.ISO_A2,
+                properties.adm0_a3,
+                properties.ADM0_A3,
+            ].forEach((value) => {
+                const key = countryKey(value);
+                if (key) {
+                    index[key] = displayName;
+                }
+            });
+        });
+        index.US = index['UNITED STATES'] || index['UNITED STATES OF AMERICA'] || index.US;
+        index.GB = index['UNITED KINGDOM'] || index.GB;
+        index.RU = index.RUSSIA || index['RUSSIAN FEDERATION'] || index.RU;
+        index.MY = index.MALAYSIA || index.MY;
+        return index;
+    }
+
+    function polygonArea(ring) {
+        if (!Array.isArray(ring) || ring.length < 3) {
+            return 0;
+        }
+        let area = 0;
+        for (let index = 0; index < ring.length; index += 1) {
+            const current = ring[index];
+            const next = ring[(index + 1) % ring.length];
+            area += (current[0] * next[1]) - (next[0] * current[1]);
+        }
+        return Math.abs(area / 2);
+    }
+
+    function polygonCentroid(ring) {
+        if (!Array.isArray(ring) || ring.length < 3) {
+            return null;
+        }
+        let areaFactor = 0;
+        let lonTotal = 0;
+        let latTotal = 0;
+        for (let index = 0; index < ring.length; index += 1) {
+            const current = ring[index];
+            const next = ring[(index + 1) % ring.length];
+            const cross = (current[0] * next[1]) - (next[0] * current[1]);
+            areaFactor += cross;
+            lonTotal += (current[0] + next[0]) * cross;
+            latTotal += (current[1] + next[1]) * cross;
+        }
+        if (!areaFactor) {
+            const totals = ring.reduce((acc, point) => [acc[0] + point[0], acc[1] + point[1]], [0, 0]);
+            return [totals[0] / ring.length, totals[1] / ring.length];
+        }
+        return [lonTotal / (3 * areaFactor), latTotal / (3 * areaFactor)];
+    }
+
+    function featureMainlandCenter(feature) {
+        const geometry = feature.geometry || {};
+        const candidates = [];
+        if (geometry.type === 'Polygon') {
+            candidates.push(geometry.coordinates?.[0]);
+        } else if (geometry.type === 'MultiPolygon') {
+            (geometry.coordinates || []).forEach((polygon) => candidates.push(polygon?.[0]));
+        }
+        const largest = candidates
+            .filter((ring) => Array.isArray(ring) && ring.length >= 3)
+            .map((ring) => ({ ring, area: polygonArea(ring) }))
+            .sort((a, b) => b.area - a.area)[0];
+        return largest ? polygonCentroid(largest.ring) : null;
+    }
+
+    function featureCountryCenter(feature, displayName) {
+        const geometry = feature.geometry || {};
+        const rings = [];
+        if (geometry.type === 'Polygon') {
+            rings.push(geometry.coordinates?.[0]);
+        } else if (geometry.type === 'MultiPolygon') {
+            (geometry.coordinates || []).forEach((polygon) => rings.push(polygon?.[0]));
+        }
+        const candidates = rings
+            .filter((ring) => Array.isArray(ring) && ring.length >= 3)
+            .map((ring) => ({
+                center: polygonCentroid(ring),
+                area: polygonArea(ring),
+            }))
+            .filter((candidate) => isValidMapPoint(candidate.center))
+            .sort((a, b) => b.area - a.area);
+        if (!candidates.length) {
+            return null;
+        }
+        if (countryKey(displayName) === 'MALAYSIA') {
+            const peninsula = candidates.find((candidate) => {
+                const [lon, lat] = candidate.center;
+                return lon >= 99 && lon <= 105 && lat >= -1 && lat <= 8;
+            });
+            const substantialWesternPart = candidates
+                .filter((candidate) => candidate.area >= candidates[0].area * 0.08)
+                .sort((a, b) => a.center[0] - b.center[0])[0];
+            return peninsula?.center || substantialWesternPart?.center || candidates[0].center;
+        }
+        return candidates[0].center;
+    }
+
+    function buildCountryPointIndex(worldGeoJson) {
+        const index = {};
+        (worldGeoJson.features || []).forEach((feature) => {
+            const properties = feature.properties || {};
+            const displayName = properties.name || properties.NAME || properties.admin || properties.ADMIN;
+            const center = featureCountryCenter(feature, displayName) || featureMainlandCenter(feature);
+            if (!displayName || !center || !Number.isFinite(center[0]) || !Number.isFinite(center[1])) {
+                return;
+            }
+            [
+                displayName,
+                properties.name,
+                properties.NAME,
+                properties.name_long,
+                properties.NAME_LONG,
+                properties.admin,
+                properties.ADMIN,
+                properties.sovereignt,
+                properties.SOVEREIGNT,
+                properties.iso_a2,
+                properties.ISO_A2,
+                properties.adm0_a3,
+                properties.ADM0_A3,
+            ].forEach((value) => {
+                const key = countryKey(value);
+                if (key) {
+                    index[key] = center;
+                }
+            });
+        });
+        index.US = index['UNITED STATES'] || index['UNITED STATES OF AMERICA'] || index.US;
+        index.GB = index['UNITED KINGDOM'] || index.GB;
+        index.RU = index.RUSSIA || index['RUSSIAN FEDERATION'] || index.RU;
+        index.MY = index.MALAYSIA || index.MY;
+        return index;
+    }
+
+    function resolveMapCountryName(country, countryCode) {
+        return countryNameIndex[countryKey(countryCode)] || countryNameIndex[countryKey(country)] || country || '';
+    }
+
+    function resolveMapCountryPoint(country, countryCode) {
+        const mapPoint = countryPointIndex[countryKey(countryCode)] || countryPointIndex[countryKey(country)];
+        if (Array.isArray(mapPoint) && mapPoint.length >= 2) {
+            return [Number(mapPoint[0]), Number(mapPoint[1])];
+        }
+        const mapName = resolveMapCountryName(country, countryCode);
+        const geoComponent = threatChart.getModel()?.getComponent('geo');
+        const region = geoComponent?.coordinateSystem?.getRegion(mapName);
+        const center = region?.getCenter?.();
+        if (Array.isArray(center) && center.length >= 2) {
+            return [Number(center[0]), Number(center[1])];
+        }
+        return null;
+    }
+
     function normalizeMapAttack(attack) {
-        const lat = numberOrNull(attack.Lat ?? attack.lat ?? attack.latitude);
-        const lon = numberOrNull(attack.Long ?? attack.long ?? attack.lon ?? attack.longitude);
+        const country = attack.Country || attack.country || '';
+        const countryCode = attack.CountryCode || attack.country_code || '';
+        const mapPoint = resolveMapCountryPoint(country, countryCode);
+        const lat = mapPoint ? numberOrNull(mapPoint[1]) : null;
+        const lon = mapPoint ? numberOrNull(mapPoint[0]) : null;
         const riskScore = Number(attack.RiskScore ?? attack.risk_score ?? attack.score ?? 0) || 0;
         return {
             ip: attack.SrcIP || attack.src_ip || attack.ip || 'Unknown',
+            country,
+            country_code: countryCode,
             lat,
             lon,
             risk_score: riskScore,
+            event_count: Number(attack.EventCount ?? attack.event_count ?? 0) || 0,
+            source_count: Number(attack.SourceCount ?? attack.source_count ?? 0) || 0,
             location: attack.Location || attack.location || attack.Country || attack.country || 'Unknown',
             timestamp: attack.EventTime || attack.timestamp || '',
         };
+    }
+
+    function buildCountryRegionData(attacks) {
+        const countries = {};
+        attacks.map(normalizeMapAttack).forEach((attack) => {
+            const mapName = resolveMapCountryName(attack.country, attack.country_code);
+            if (!mapName) {
+                return;
+            }
+            const mapPoint = resolveMapCountryPoint(attack.country, attack.country_code)
+                || resolveMapCountryPoint(mapName, '');
+            const previous = countries[mapName] || {
+                map_name: mapName,
+                country: attack.country || mapName,
+                point: mapPoint,
+                event_count: 0,
+                source_count: 0,
+                risk_score: 0,
+            };
+            if (!previous.point && mapPoint) {
+                previous.point = mapPoint;
+            }
+            previous.event_count += attack.event_count || 0;
+            previous.source_count += attack.source_count || 0;
+            previous.risk_score = Math.max(previous.risk_score, attack.risk_score || 0);
+            countries[mapName] = previous;
+        });
+        return Object.values(countries);
+    }
+
+    function buildCountryRegions(countryData) {
+        activeCountryDetails = {};
+        return countryData.map((country) => {
+            activeCountryDetails[country.map_name] = country;
+            const intensity = Math.min(0.58, 0.18 + Math.log10((country.event_count || 0) + 1) * 0.16);
+            return {
+                name: country.map_name,
+                itemStyle: {
+                    areaColor: `rgba(0, 242, 255, ${intensity})`,
+                    borderColor: '#dffbff',
+                    borderWidth: 1.25,
+                    shadowBlur: 14,
+                    shadowColor: 'rgba(0, 242, 255, 0.42)',
+                },
+                label: {
+                    show: true,
+                    formatter: country.country || country.map_name,
+                    color: '#dffbff',
+                    fontFamily: 'Consolas, Monaco, monospace',
+                    fontSize: 10,
+                    fontWeight: 800,
+                    textBorderColor: '#00050a',
+                    textBorderWidth: 3,
+                },
+                emphasis: {
+                    label: {
+                        show: true,
+                        color: '#ffffff',
+                    },
+                    itemStyle: {
+                        areaColor: 'rgba(255, 255, 255, 0.28)',
+                        borderColor: '#ffffff',
+                    },
+                },
+            };
+        });
     }
 
     function normalizeAttack(attack) {
@@ -536,20 +828,59 @@
             && !(lon === 0 && lat === 0);
     }
 
-    function buildLineData(attacks) {
-        return attacks.map(normalizeMapAttack).filter((attack) => {
-            return isValidGeoCoordinate(attack.lon, attack.lat);
-        }).map((attack) => {
+    function isValidMapPoint(point) {
+        return Array.isArray(point)
+            && point.length >= 2
+            && Number.isFinite(point[0])
+            && Number.isFinite(point[1])
+            && !(point[0] === 0 && point[1] === 0);
+    }
+
+    function buildLineDataFromCountries(countryData) {
+        const targetPoint = resolveMapCountryPoint('Malaysia', 'MY');
+        if (!isValidMapPoint(targetPoint)) {
+            return [];
+        }
+        return countryData.map((country) => {
+            const sourcePoint = country.point
+                || resolveMapCountryPoint(country.map_name, '')
+                || resolveMapCountryPoint(country.country, '');
+            if (!isValidMapPoint(sourcePoint)) {
+                return null;
+            }
             return {
-                name: `${attack.ip} -> ${targetNode.city}`,
-                coords: [[attack.lon, attack.lat], MALAYSIA_TARGET],
-                value: attack.risk_score,
-                ip: attack.ip,
-                location: attack.location,
-                risk_score: attack.risk_score,
-                timestamp: attack.timestamp,
+                name: `${country.country || country.map_name} -> ${targetNode.city}`,
+                coords: [[sourcePoint[0], sourcePoint[1]], [...targetPoint]],
+                value: country.risk_score,
+                ip: `${country.source_count || 0} source IPs`,
+                country: country.country || country.map_name,
+                location: country.country || country.map_name,
+                risk_score: country.risk_score,
+                event_count: country.event_count,
+                source_count: country.source_count,
             };
-        });
+        }).filter(Boolean);
+    }
+
+    function buildOriginDataFromCountries(countryData) {
+        return countryData.map((country) => {
+            const sourcePoint = country.point
+                || resolveMapCountryPoint(country.map_name, '')
+                || resolveMapCountryPoint(country.country, '');
+            if (!isValidMapPoint(sourcePoint)) {
+                return null;
+            }
+            return {
+                name: country.country || country.map_name,
+                value: [sourcePoint[0], sourcePoint[1], country.risk_score || 0],
+                ip: `${country.source_count || 0} source IPs`,
+                country: country.country || country.map_name,
+                location: country.country || country.map_name,
+                risk_score: country.risk_score,
+                event_count: country.event_count,
+                source_count: country.source_count,
+            };
+        }).filter(Boolean);
     }
 
     function buildOriginData(attacks) {
@@ -557,31 +888,127 @@
             return isValidGeoCoordinate(attack.lon, attack.lat);
         }).map((attack) => {
             return {
-                name: attack.ip,
+                name: attack.country || attack.location || attack.ip,
                 value: [attack.lon, attack.lat, attack.risk_score],
                 ip: attack.ip,
+                country: attack.country,
                 location: attack.location,
                 risk_score: attack.risk_score,
+                event_count: attack.event_count,
+                source_count: attack.source_count,
                 timestamp: attack.timestamp,
             };
         });
     }
 
     function updateMapSeries(attacks) {
-        const lineData = buildLineData(attacks);
-        const originData = buildOriginData(attacks);
         if (!isMapReady) {
             return;
         }
+        const countryData = buildCountryRegionData(attacks);
+        const countryRegions = buildCountryRegions(countryData);
+        const lineData = buildLineDataFromCountries(countryData);
+        const originData = buildOriginDataFromCountries(countryData);
+        const malaysiaMapName = resolveMapCountryName('Malaysia', 'MY') || 'Malaysia';
+        const malaysiaRegion = {
+            name: malaysiaMapName,
+            itemStyle: {
+                areaColor: 'rgba(255, 51, 88, 0.34)',
+                borderColor: '#ffccd5',
+                borderWidth: 1.5,
+                shadowBlur: 18,
+                shadowColor: 'rgba(255, 51, 88, 0.58)',
+            },
+            label: {
+                show: true,
+                formatter: 'MALAYSIA',
+                color: '#ffffff',
+                fontFamily: 'Consolas, Monaco, monospace',
+                fontSize: 10,
+                fontWeight: 900,
+                textBorderColor: '#00050a',
+                textBorderWidth: 3,
+            },
+        };
+        console.debug('[geo-map] country regions:', countryRegions.length, 'lines:', lineData.length);
+        const malaysiaPoint = resolveMapCountryPoint('Malaysia', 'MY');
+        const malaysiaTargetData = isValidMapPoint(malaysiaPoint)
+            ? [{
+                name: targetNode.name,
+                value: [...malaysiaPoint, 100],
+                location: targetNode.city,
+                risk_score: 100,
+            }]
+            : [];
         threatChart.setOption({
+            geo: {
+                regions: [
+                    ...countryRegions.filter((country) => country.name !== malaysiaMapName),
+                    malaysiaRegion,
+                ],
+            },
             series: [
-                { id: 'attack-trace', data: lineData },
-                { id: 'shooting-star-attacks', data: lineData },
+                {
+                    id: 'attack-trace',
+                    name: 'Attack Trace',
+                    type: 'lines',
+                    coordinateSystem: 'geo',
+                    geoIndex: 0,
+                    z: 9,
+                    silent: true,
+                    data: lineData,
+                    symbol: ['none', 'circle'],
+                    symbolSize: [0, 7],
+                    lineStyle: {
+                        width: 1.6,
+                        curveness: 0.32,
+                        color: '#00f2ff',
+                        opacity: 0.85,
+                    },
+                },
+                {
+                    id: 'shooting-star-attacks',
+                    name: 'Shooting Star Attacks',
+                    type: 'lines',
+                    coordinateSystem: 'geo',
+                    geoIndex: 0,
+                    z: 10,
+                    data: lineData,
+                    symbol: ['none', 'circle'],
+                    symbolSize: [0, 5],
+                    effect: {
+                        show: true,
+                        period: 4,
+                        trailLength: 0.7,
+                        symbol: 'circle',
+                        symbolSize: 5,
+                        color: '#ffffff',
+                    },
+                    lineStyle: {
+                        width: 1.3,
+                        curveness: 0.32,
+                        color: '#00f2ff',
+                        opacity: 0.72,
+                    },
+                    blendMode: 'lighter',
+                },
                 { id: 'attacker-origins', data: originData },
+                { id: 'malaysia-impact-cyan', data: malaysiaTargetData },
+                { id: 'malaysia-impact-red', data: malaysiaTargetData },
             ],
         });
         liveLineCount.textContent = String(lineData.length);
-        liveOriginCount.textContent = String(new Set(originData.map((item) => item.ip)).size);
+        liveOriginCount.textContent = String(countryData.reduce((total, item) => total + (item.source_count || 0), 0));
+    }
+
+    function scheduleMapOverlayRefresh() {
+        if (!isMapReady || roamRefreshFrame) {
+            return;
+        }
+        roamRefreshFrame = window.requestAnimationFrame(() => {
+            roamRefreshFrame = null;
+            updateMapSeries(cachedAttacks);
+        });
     }
 
     function renderFeed(attacks) {
@@ -606,20 +1033,6 @@
         }).join('');
     }
 
-    function startFeedScroll() {
-        window.clearInterval(feedScrollTimer);
-        feedScroll.scrollTop = 0;
-        feedScrollTimer = window.setInterval(() => {
-            if (feedScroll.scrollHeight <= feedScroll.clientHeight + 4) {
-                return;
-            }
-            feedScroll.scrollTop += 1;
-            if (feedScroll.scrollTop + feedScroll.clientHeight >= feedScroll.scrollHeight - 1) {
-                feedScroll.scrollTop = 0;
-            }
-        }, 70);
-    }
-
     async function loadWorldMap() {
         refreshStatus.textContent = 'LOADING WORLD MAP';
         const response = await fetch(WORLD_GEOJSON_URL, { cache: 'force-cache' });
@@ -627,6 +1040,8 @@
             throw new Error(`World GeoJSON returned ${response.status}`);
         }
         const worldGeoJson = await response.json();
+        countryNameIndex = buildCountryNameIndex(worldGeoJson);
+        countryPointIndex = buildCountryPointIndex(worldGeoJson);
         echarts.registerMap(MAP_NAME, worldGeoJson);
         isMapReady = true;
         threatChart.setOption(option);
@@ -666,7 +1081,6 @@
             }
             const attacks = await response.json();
             renderFeed(Array.isArray(attacks) ? attacks : []);
-            startFeedScroll();
             refreshStatus.textContent = isMapReady ? 'LIVE FEED ONLINE' : 'WAITING FOR WORLD MAP';
             feedUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
         } catch (error) {
@@ -685,8 +1099,10 @@
             refreshStatus.textContent = 'MAP DATA UNAVAILABLE';
     });
 
-    window.setInterval(loadMapData, 5000);
-    window.setInterval(loadLiveAttacks, 5000);
-    window.addEventListener('resize', () => threatChart.resize());
+    window.setInterval(loadLiveAttacks, LIVE_FEED_REFRESH_MS);
+    window.addEventListener('resize', () => {
+        threatChart.resize();
+        scheduleMapOverlayRefresh();
+    });
 </script>
 {% endblock %}

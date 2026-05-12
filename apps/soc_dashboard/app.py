@@ -23,6 +23,8 @@ sys.path.append("/home/cowrie/cowrie")
 from services.threat_intel import lookup_abuseipdb
 from services.detection_taxonomy import map_owasp_top10
 from services.siem_report_logic import classify_cowrie_event, severity_from_score
+from services.sql_config import SENTINELLOGS_CONN_STR
+from ingestion.insert_logs import STATIC_IP_GEO, profile_to_geo
 
 app = Flask(__name__)
 
@@ -54,6 +56,37 @@ DEFENDER_LOCATION = {
     "name": os.getenv("SOC_DEFENDER_LABEL", "Sentinel SOC Lab"),
     "lat": float(os.getenv("SOC_DEFENDER_LAT", "3.1390")),
     "lon": float(os.getenv("SOC_DEFENDER_LON", "101.6869")),
+}
+COUNTRY_MAP_POINTS = {
+    "US": {"country": "United States", "country_code": "US", "region": "United States", "city": "United States", "latitude": 39.8283, "longitude": -98.5795},
+    "UNITED STATES": {"country": "United States", "country_code": "US", "region": "United States", "city": "United States", "latitude": 39.8283, "longitude": -98.5795},
+    "DE": {"country": "Germany", "country_code": "DE", "region": "Germany", "city": "Germany", "latitude": 51.1657, "longitude": 10.4515},
+    "GERMANY": {"country": "Germany", "country_code": "DE", "region": "Germany", "city": "Germany", "latitude": 51.1657, "longitude": 10.4515},
+    "JP": {"country": "Japan", "country_code": "JP", "region": "Japan", "city": "Japan", "latitude": 36.2048, "longitude": 138.2529},
+    "JAPAN": {"country": "Japan", "country_code": "JP", "region": "Japan", "city": "Japan", "latitude": 36.2048, "longitude": 138.2529},
+    "BR": {"country": "Brazil", "country_code": "BR", "region": "Brazil", "city": "Brazil", "latitude": -14.2350, "longitude": -51.9253},
+    "BRAZIL": {"country": "Brazil", "country_code": "BR", "region": "Brazil", "city": "Brazil", "latitude": -14.2350, "longitude": -51.9253},
+    "IN": {"country": "India", "country_code": "IN", "region": "India", "city": "India", "latitude": 20.5937, "longitude": 78.9629},
+    "INDIA": {"country": "India", "country_code": "IN", "region": "India", "city": "India", "latitude": 20.5937, "longitude": 78.9629},
+    "GB": {"country": "United Kingdom", "country_code": "GB", "region": "United Kingdom", "city": "United Kingdom", "latitude": 55.3781, "longitude": -3.4360},
+    "UNITED KINGDOM": {"country": "United Kingdom", "country_code": "GB", "region": "United Kingdom", "city": "United Kingdom", "latitude": 55.3781, "longitude": -3.4360},
+    "AU": {"country": "Australia", "country_code": "AU", "region": "Australia", "city": "Australia", "latitude": -25.2744, "longitude": 133.7751},
+    "AUSTRALIA": {"country": "Australia", "country_code": "AU", "region": "Australia", "city": "Australia", "latitude": -25.2744, "longitude": 133.7751},
+    "ZA": {"country": "South Africa", "country_code": "ZA", "region": "South Africa", "city": "South Africa", "latitude": -30.5595, "longitude": 22.9375},
+    "SOUTH AFRICA": {"country": "South Africa", "country_code": "ZA", "region": "South Africa", "city": "South Africa", "latitude": -30.5595, "longitude": 22.9375},
+    "CA": {"country": "Canada", "country_code": "CA", "region": "Canada", "city": "Canada", "latitude": 56.1304, "longitude": -106.3468},
+    "CANADA": {"country": "Canada", "country_code": "CA", "region": "Canada", "city": "Canada", "latitude": 56.1304, "longitude": -106.3468},
+    "FR": {"country": "France", "country_code": "FR", "region": "France", "city": "France", "latitude": 46.2276, "longitude": 2.2137},
+    "FRANCE": {"country": "France", "country_code": "FR", "region": "France", "city": "France", "latitude": 46.2276, "longitude": 2.2137},
+    "SG": {"country": "Singapore", "country_code": "SG", "region": "Singapore", "city": "Singapore", "latitude": 1.3521, "longitude": 103.8198},
+    "SINGAPORE": {"country": "Singapore", "country_code": "SG", "region": "Singapore", "city": "Singapore", "latitude": 1.3521, "longitude": 103.8198},
+    "NL": {"country": "Netherlands", "country_code": "NL", "region": "Netherlands", "city": "Netherlands", "latitude": 52.1326, "longitude": 5.2913},
+    "NETHERLANDS": {"country": "Netherlands", "country_code": "NL", "region": "Netherlands", "city": "Netherlands", "latitude": 52.1326, "longitude": 5.2913},
+    "RU": {"country": "Russia", "country_code": "RU", "region": "Russia", "city": "Russia", "latitude": 61.5240, "longitude": 105.3188},
+    "RUSSIA": {"country": "Russia", "country_code": "RU", "region": "Russia", "city": "Russia", "latitude": 61.5240, "longitude": 105.3188},
+    "RUSSIAN FEDERATION": {"country": "Russia", "country_code": "RU", "region": "Russia", "city": "Russia", "latitude": 61.5240, "longitude": 105.3188},
+    "MY": {"country": "Malaysia", "country_code": "MY", "region": "Malaysia", "city": "Malaysia", "latitude": 4.2105, "longitude": 101.9758},
+    "MALAYSIA": {"country": "Malaysia", "country_code": "MY", "region": "Malaysia", "city": "Malaysia", "latitude": 4.2105, "longitude": 101.9758},
 }
 MOCK_THREAT_INTEL = {
     "8.8.8.8": {
@@ -200,14 +233,7 @@ ACTIONS_KEYWORDS = [
     "chmod +x",
 ]
 
-CONN_STR = (
-    "DRIVER={ODBC Driver 17 for SQL Server};"
-    "SERVER=192.168.220.1,1433;"
-    "DATABASE=SentinelLogs;"
-    "UID=Cowrie;"
-    "PWD=Cowrie123!;"
-    "TrustServerCertificate=yes;"
-)
+CONN_STR = SENTINELLOGS_CONN_STR
 
 def build_unauthorized_response():
     response = Response("Authentication required", 401)
@@ -255,6 +281,13 @@ def get_defender_location():
         "lat": DEFENDER_LOCATION["lat"],
         "lon": DEFENDER_LOCATION["lon"],
     }
+
+def get_country_map_point(country="", country_code=""):
+    for value in [country_code, country]:
+        key = (value or "").strip().upper()
+        if key in COUNTRY_MAP_POINTS:
+            return COUNTRY_MAP_POINTS[key]
+    return None
 
 def is_local_ip(ip: str) -> bool:
     if not ip:
@@ -505,6 +538,23 @@ def parse_event_timestamp(value):
         except ValueError:
             continue
     return None
+
+def format_attack_profile_time(value):
+    parsed = parse_event_timestamp(value)
+    include_date = parsed is not None
+    if parsed is None:
+        text = str(value or "").strip()
+        for fmt in ("%H:%M:%S.%f", "%H:%M:%S"):
+            try:
+                parsed = datetime.strptime(text, fmt)
+                break
+            except ValueError:
+                continue
+    if parsed is None:
+        return str(value or "N/A")
+    if parsed.microsecond >= 500000:
+        parsed += timedelta(seconds=1)
+    return parsed.replace(microsecond=0).strftime("%Y-%m-%d %H:%M:%S" if include_date else "%H:%M:%S")
 
 def extract_uploaded_filename(payload):
     payload = (payload or "").strip()
@@ -1336,6 +1386,28 @@ def build_time_clause(time_range):
     }
     return mapping.get(time_range, "DATEADD(DAY, -7, GETDATE())")
 
+def yara_scan_table_exists(cursor):
+    cursor.execute(
+        """
+        SELECT 1
+        FROM INFORMATION_SCHEMA.TABLES
+        WHERE TABLE_SCHEMA = 'dbo'
+          AND TABLE_NAME = 'YaraScanResults'
+        """
+    )
+    return cursor.fetchone() is not None
+
+def file_analysis_table_exists(cursor):
+    cursor.execute(
+        """
+        SELECT 1
+        FROM INFORMATION_SCHEMA.TABLES
+        WHERE TABLE_SCHEMA = 'dbo'
+          AND TABLE_NAME = 'FileAnalysisResults'
+        """
+    )
+    return cursor.fetchone() is not None
+
 def generate_executive_report(
     reports_dir=None,
     date_range="24h",
@@ -1426,40 +1498,116 @@ def generate_executive_report(
         conn = pyodbc.connect(CONN_STR)
         cursor = conn.cursor()
         try:
-            cursor.execute("""
-                SELECT COLUMN_NAME
-                FROM INFORMATION_SCHEMA.COLUMNS
-                WHERE TABLE_SCHEMA = 'dbo'
-                  AND TABLE_NAME = 'CowrieLogs'
-            """)
-            available_columns = {str(row.COLUMN_NAME).lower(): str(row.COLUMN_NAME) for row in cursor.fetchall()}
-            if "eventtime" not in available_columns:
-                return pd.DataFrame()
+            def table_columns(table_name):
+                cursor.execute("""
+                    SELECT COLUMN_NAME
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = 'dbo'
+                      AND TABLE_NAME = ?
+                """, table_name)
+                return {str(row.COLUMN_NAME).lower(): str(row.COLUMN_NAME) for row in cursor.fetchall()}
 
-            def select_column(column_name, fallback_sql, alias):
+            def select_column(available_columns, column_name, fallback_sql, alias):
                 real_column = available_columns.get(column_name.lower())
                 if real_column:
                     return f"{real_column} AS {alias}"
                 return f"{fallback_sql} AS {alias}"
 
-            query = f"""
+            frames = []
+            cowrie_columns = table_columns("CowrieLogs")
+            if "eventtime" in cowrie_columns:
+                cowrie_query = f"""
+                    SELECT
+                        'SSH' AS SourceType,
+                        {select_column(cowrie_columns, "LogID", "NULL", "LogID")},
+                        {select_column(cowrie_columns, "EventTime", "NULL", "EventTime")},
+                        {select_column(cowrie_columns, "SrcIP", "''", "SrcIP")},
+                        {select_column(cowrie_columns, "CommandInput", "''", "CommandInput")},
+                        {select_column(cowrie_columns, "RiskScore", "0", "RiskScore")},
+                        {select_column(cowrie_columns, "RiskLevel", "'LOW'", "RiskLevel")},
+                        {select_column(cowrie_columns, "EventID", "''", "EventID")},
+                        {select_column(cowrie_columns, "AttackType", "''", "AttackType")},
+                        {select_column(cowrie_columns, "SessionID", "''", "SessionID")},
+                        {select_column(cowrie_columns, "DestPort", "NULL", "DestPort")},
+                        {select_column(cowrie_columns, "Country", "'Unknown'", "Country")},
+                        {select_column(cowrie_columns, "GeoLabel", "''", "GeoLabel")}
+                    FROM dbo.CowrieLogs
+                    WHERE {cowrie_columns["eventtime"]} >= ?
+                      AND {cowrie_columns["eventtime"]} <= ?
+                """
+                frames.append(pd.read_sql(cowrie_query, conn, params=[window_start, window_end]))
+
+            web_columns = table_columns("WebHoneypotLogs")
+            if "eventtime" in web_columns:
+                payload_expr = web_columns.get("payload") or web_columns.get("path") or "''"
+                eventid_expr = web_columns.get("path") or web_columns.get("stage") or "''"
+                web_query = f"""
+                    SELECT
+                        'WEB' AS SourceType,
+                        {select_column(web_columns, "LogID", "NULL", "LogID")},
+                        {select_column(web_columns, "EventTime", "NULL", "EventTime")},
+                        {select_column(web_columns, "SrcIP", "''", "SrcIP")},
+                        COALESCE({payload_expr}, '') AS CommandInput,
+                        {select_column(web_columns, "RiskScore", "0", "RiskScore")},
+                        {select_column(web_columns, "RiskLevel", "'LOW'", "RiskLevel")},
+                        COALESCE({eventid_expr}, '') AS EventID,
+                        {select_column(web_columns, "AttackType", "''", "AttackType")},
+                        {select_column(web_columns, "SessionID", "''", "SessionID")},
+                        CAST(80 AS INT) AS DestPort,
+                        {select_column(web_columns, "Country", "'Unknown'", "Country")},
+                        {select_column(web_columns, "GeoLabel", "''", "GeoLabel")}
+                    FROM dbo.WebHoneypotLogs
+                    WHERE {web_columns["eventtime"]} >= ?
+                      AND {web_columns["eventtime"]} <= ?
+                """
+                frames.append(pd.read_sql(web_query, conn, params=[window_start, window_end]))
+
+            if not frames:
+                return pd.DataFrame()
+            return pd.concat(frames, ignore_index=True).sort_values("EventTime")
+        finally:
+            cursor.close()
+            conn.close()
+
+    def fetch_yara_dataframe():
+        conn = pyodbc.connect(CONN_STR)
+        cursor = conn.cursor()
+        try:
+            if not yara_scan_table_exists(cursor):
+                return pd.DataFrame()
+            query = """
                 SELECT
-                    {select_column("LogID", "NULL", "LogID")},
-                    {select_column("EventTime", "NULL", "EventTime")},
-                    {select_column("SrcIP", "''", "SrcIP")},
-                    {select_column("CommandInput", "''", "CommandInput")},
-                    {select_column("RiskScore", "0", "RiskScore")},
-                    {select_column("RiskLevel", "'LOW'", "RiskLevel")},
-                    {select_column("EventID", "''", "EventID")},
-                    {select_column("AttackType", "''", "AttackType")},
-                    {select_column("SessionID", "''", "SessionID")},
-                    {select_column("DestPort", "NULL", "DestPort")},
-                    {select_column("Country", "'Unknown'", "Country")},
-                    {select_column("GeoLabel", "''", "GeoLabel")}
-                FROM dbo.CowrieLogs
-                WHERE {available_columns["eventtime"]} >= ?
-                  AND {available_columns["eventtime"]} <= ?
-                ORDER BY {available_columns["eventtime"]} ASC
+                    ScanID, SourceType, RelatedTable, RelatedLogID, RelatedSessionID, RelatedSrcIP,
+                    FileName, FilePath, FileHash, MatchedRule, RuleSeverity, RuleDescription,
+                    RuleTags, ScanStatus, ScanTime
+                FROM dbo.YaraScanResults
+                WHERE ScanTime >= ?
+                  AND ScanTime <= ?
+                ORDER BY ScanTime DESC
+            """
+            return pd.read_sql(query, conn, params=[window_start, window_end])
+        finally:
+            cursor.close()
+            conn.close()
+
+    def fetch_file_analysis_dataframe():
+        conn = pyodbc.connect(CONN_STR)
+        cursor = conn.cursor()
+        try:
+            if not file_analysis_table_exists(cursor):
+                return pd.DataFrame()
+            query = """
+                SELECT
+                    AnalysisID, SourceType, RelatedTable, RelatedLogID, RelatedSessionID, RelatedSrcIP,
+                    FileName, FilePath, FileSHA256, ExtensionSuspicious, FilenameSuspicious,
+                    MimeType, ExpectedMimeTypes, MimeMismatch, VTStatus, VTMalicious,
+                    VTDetectionCount, VTReputation, VTLastChecked, VTVerdict, VTEngineSummary,
+                    YaraMatched, YaraRuleName, YaraSeverity, YaraDescription,
+                    RiskScore, RiskLevel, AnalysisStatus, AnalysisTime, UpdatedAt
+                FROM dbo.FileAnalysisResults
+                WHERE AnalysisTime >= ?
+                  AND AnalysisTime <= ?
+                ORDER BY UpdatedAt DESC, AnalysisTime DESC
             """
             return pd.read_sql(query, conn, params=[window_start, window_end])
         finally:
@@ -1467,9 +1615,11 @@ def generate_executive_report(
             conn.close()
 
     df = fetch_report_dataframe()
+    yara_df = fetch_yara_dataframe()
+    file_df = fetch_file_analysis_dataframe()
     if df.empty:
         df = pd.DataFrame(columns=[
-            "LogID", "EventTime", "SrcIP", "CommandInput", "RiskScore", "RiskLevel",
+            "SourceType", "LogID", "EventTime", "SrcIP", "CommandInput", "RiskScore", "RiskLevel",
             "EventID", "AttackType", "SessionID", "DestPort", "Country", "GeoLabel",
         ])
 
@@ -1609,6 +1759,58 @@ def generate_executive_report(
         for path, count in honey_counter.most_common(3)
     ]
 
+    yara_match_rows = yara_df[yara_df.get("MatchedRule", "").fillna("").astype(str).str.len() > 0] if not yara_df.empty else pd.DataFrame()
+    yara_total_scans = int(len(yara_df)) if not yara_df.empty else 0
+    yara_total_matches = int(len(yara_match_rows)) if not yara_match_rows.empty else 0
+    yara_top_rules = [
+        {"rule": rule, "count": int(count)}
+        for rule, count in yara_match_rows["MatchedRule"].value_counts().head(8).items()
+    ] if not yara_match_rows.empty else []
+    yara_severity_counts = [
+        {"label": severity or "Unknown", "count": int(count)}
+        for severity, count in yara_match_rows["RuleSeverity"].fillna("Unknown").value_counts().items()
+    ] if not yara_match_rows.empty else []
+    yara_evidence = [
+        {
+            "time": row.ScanTime.strftime("%Y-%m-%d %H:%M:%S") if pd.notna(row.ScanTime) else "",
+            "source": row.SourceType or "Unknown",
+            "file_name": row.FileName or "",
+            "file_hash": row.FileHash or "",
+            "rule": row.MatchedRule or "",
+            "severity": row.RuleSeverity or "",
+            "description": row.RuleDescription or "",
+        }
+        for row in yara_match_rows.head(20).itertuples(index=False)
+    ] if not yara_match_rows.empty else []
+
+    file_total_analyses = int(len(file_df)) if not file_df.empty else 0
+    vt_confirmed_payloads = int(file_df["VTMalicious"].fillna(0).astype(int).sum()) if not file_df.empty and "VTMalicious" in file_df else 0
+    mime_mismatch_count = int(file_df["MimeMismatch"].fillna(0).astype(int).sum()) if not file_df.empty and "MimeMismatch" in file_df else 0
+    suspicious_file_count = 0
+    file_evidence = []
+    if not file_df.empty:
+        suspicious_mask = (
+            file_df["ExtensionSuspicious"].fillna(0).astype(int).eq(1)
+            | file_df["FilenameSuspicious"].fillna(0).astype(int).eq(1)
+            | file_df["MimeMismatch"].fillna(0).astype(int).eq(1)
+            | file_df["VTMalicious"].fillna(0).astype(int).eq(1)
+            | file_df["YaraMatched"].fillna(0).astype(int).eq(1)
+        )
+        suspicious_file_count = int(suspicious_mask.sum())
+        for row in file_df[suspicious_mask].head(20).itertuples(index=False):
+            file_evidence.append({
+                "time": row.AnalysisTime.strftime("%Y-%m-%d %H:%M:%S") if pd.notna(row.AnalysisTime) else "",
+                "source": row.SourceType or "Unknown",
+                "file_name": row.FileName or "",
+                "sha256": row.FileSHA256 or "",
+                "mime": row.MimeType or "",
+                "mime_mismatch": bool(row.MimeMismatch),
+                "vt_verdict": row.VTVerdict or "",
+                "vt_detections": int(row.VTDetectionCount or 0),
+                "yara_rule": row.YaraRuleName or "",
+                "risk": row.RiskLevel or "LOW",
+            })
+
     valid_events = df.dropna(subset=["EventTime"]).copy()
     if not valid_events.empty:
         trend_end = pd.Timestamp(report_generated_at).floor("h")
@@ -1668,6 +1870,16 @@ def generate_executive_report(
         f"during {window_label}. The most active attacker was {most_active_attacker}, and the most common "
         f"attack pattern was {most_common_attack_type}. The overall assessed risk level is {overall_risk_level}."
     )
+    if yara_total_scans:
+        executive_summary += (
+            f" Static artifact scanning processed {yara_total_scans} files and produced "
+            f"{yara_total_matches} YARA rule matches."
+        )
+    if file_total_analyses:
+        executive_summary += (
+            f" The hybrid file pipeline analyzed {file_total_analyses} artifacts, including "
+            f"{vt_confirmed_payloads} VirusTotal-confirmed payloads and {mime_mismatch_count} MIME mismatches."
+        )
     critical_events = [
         {
             "timestamp": row.EventTime.strftime("%Y-%m-%d %H:%M:%S") if pd.notna(row.EventTime) else "",
@@ -1711,6 +1923,12 @@ def generate_executive_report(
         recommendations.append("Add MITRE ATT&CK T1110 brute-force thresholds for repeated failures by source IP, username, and session.")
     if any("T1059" in item["label"] for item in mitre_counts):
         recommendations.append("Create command-execution alerts for interpreter abuse, download-and-execute chains, and suspicious chmod activity.")
+    if yara_total_matches:
+        recommendations.append("Review YARA-matched payloads for webshell, reverse shell, downloader, and command-execution behavior before containment closes the evidence window.")
+    if vt_confirmed_payloads:
+        recommendations.append("Escalate VirusTotal-confirmed payloads for containment and preserve SHA256 hashes for blocklists and case evidence.")
+    if mime_mismatch_count:
+        recommendations.append("Treat MIME mismatches as attempted content smuggling and validate uploads by content type before storage.")
     report_context = {
         "report_title": report_title,
         "report_type": report_title,
@@ -1735,6 +1953,16 @@ def generate_executive_report(
         "top_ports": top_ports,
         "top_countries": top_countries,
         "top_honey_files": top_honey_files,
+        "yara_total_scans": yara_total_scans,
+        "yara_total_matches": yara_total_matches,
+        "yara_top_rules": yara_top_rules,
+        "yara_severity_counts": yara_severity_counts,
+        "yara_evidence": yara_evidence,
+        "file_total_analyses": file_total_analyses,
+        "suspicious_file_count": suspicious_file_count,
+        "vt_confirmed_payloads": vt_confirmed_payloads,
+        "mime_mismatch_count": mime_mismatch_count,
+        "file_evidence": file_evidence,
         "attack_type_counts": attack_type_counts,
         "phase_counts": phase_counts,
         "owasp_counts": owasp_counts,
@@ -1919,6 +2147,59 @@ def generate_executive_report(
                     {% for item in top_honey_files %}<tr><td>{{ item.path }}</td><td>{{ item.count }}</td></tr>{% endfor %}
                 </tbody></table>
                 {% else %}<div class="empty">No honey file access observed in command telemetry.</div>{% endif %}
+            </div>
+        </section>
+
+        <section class="grid two-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>YARA Detection Summary</h2>
+                <table><tbody>
+                    <tr><td>Files Scanned</td><td>{{ yara_total_scans }}</td></tr>
+                    <tr><td>Rule Matches</td><td>{{ yara_total_matches }}</td></tr>
+                </tbody></table>
+                {% if yara_top_rules %}
+                <table style="margin-top:14px;"><thead><tr><th>Rule</th><th>Matches</th></tr></thead><tbody>
+                    {% for item in yara_top_rules %}<tr><td>{{ item.rule }}</td><td>{{ item.count }}</td></tr>{% endfor %}
+                </tbody></table>
+                {% else %}<div class="empty">No YARA rule matches detected.</div>{% endif %}
+            </div>
+            <div class="card">
+                <h2>YARA Evidence</h2>
+                {% if yara_evidence %}
+                <table><thead><tr><th>File</th><th>Rule</th><th>Severity</th></tr></thead><tbody>
+                    {% for item in yara_evidence[:8] %}
+                    <tr><td>{{ item.file_name }}</td><td>{{ item.rule }}</td><td>{{ item.severity }}</td></tr>
+                    {% endfor %}
+                </tbody></table>
+                {% else %}<div class="empty">No YARA evidence matched this report window.</div>{% endif %}
+            </div>
+        </section>
+
+        <section class="grid two-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>Hybrid File Analysis</h2>
+                <table><tbody>
+                    <tr><td>Artifacts Analyzed</td><td>{{ file_total_analyses }}</td></tr>
+                    <tr><td>Suspicious Files</td><td>{{ suspicious_file_count }}</td></tr>
+                    <tr><td>VT Confirmed</td><td>{{ vt_confirmed_payloads }}</td></tr>
+                    <tr><td>MIME Mismatches</td><td>{{ mime_mismatch_count }}</td></tr>
+                </tbody></table>
+            </div>
+            <div class="card">
+                <h2>File Evidence</h2>
+                {% if file_evidence %}
+                <table><thead><tr><th>File</th><th>SHA256</th><th>VT</th><th>MIME</th><th>Risk</th></tr></thead><tbody>
+                    {% for item in file_evidence[:8] %}
+                    <tr>
+                        <td>{{ item.file_name }}</td>
+                        <td>{{ item.sha256[:16] }}...</td>
+                        <td>{{ item.vt_verdict }} / {{ item.vt_detections }}</td>
+                        <td>{{ item.mime }}{% if item.mime_mismatch %} mismatch{% endif %}</td>
+                        <td>{{ item.risk }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody></table>
+                {% else %}<div class="empty">No suspicious file-analysis evidence matched this report window.</div>{% endif %}
             </div>
         </section>
 
@@ -2236,6 +2517,41 @@ def write_docx_report(report_path, context):
         table_or_empty("command telemetry", [["Command", "Count"]] + [[row["command"], row["count"]] for row in context["top_commands"]]),
         paragraph("Top Honey Files", "Heading1"),
         table_or_empty("honey file access data", [["File", "Touches"]] + [[row["path"], row["count"]] for row in context["top_honey_files"]]),
+        paragraph("YARA Detection Summary", "Heading1"),
+        table([
+            ["Metric", "Value"],
+            ["Files Scanned", context["yara_total_scans"]],
+            ["Rule Matches", context["yara_total_matches"]],
+        ]),
+        paragraph("Top YARA Rules", "Heading1"),
+        table_or_empty("YARA rule matches", [["Rule", "Count"]] + [[row["rule"], row["count"]] for row in context["yara_top_rules"]]),
+        paragraph("YARA Evidence", "Heading1"),
+        table_or_empty("YARA evidence", [["Time", "Source", "File", "Rule", "Severity", "Description"]] + [
+            [row["time"], row["source"], row["file_name"], row["rule"], row["severity"], row["description"]]
+            for row in context["yara_evidence"][:12]
+        ]),
+        paragraph("Hybrid File Analysis", "Heading1"),
+        table([
+            ["Metric", "Value"],
+            ["Artifacts Analyzed", context["file_total_analyses"]],
+            ["Suspicious Files", context["suspicious_file_count"]],
+            ["VT Confirmed Payloads", context["vt_confirmed_payloads"]],
+            ["MIME Mismatches", context["mime_mismatch_count"]],
+        ]),
+        paragraph("File Evidence", "Heading1"),
+        table_or_empty("file-analysis evidence", [["Time", "Source", "File", "SHA256", "MIME", "VT", "YARA", "Risk"]] + [
+            [
+                row["time"],
+                row["source"],
+                row["file_name"],
+                row["sha256"],
+                row["mime"],
+                f"{row['vt_verdict']} / {row['vt_detections']}",
+                row["yara_rule"],
+                row["risk"],
+            ]
+            for row in context["file_evidence"][:12]
+        ]),
         paragraph("Attack Types", "Heading1"),
         table_or_empty("attack type data", [["Attack Type", "Events"]] + [[row["label"], row["count"]] for row in context["attack_type_counts"]]),
         paragraph("Attack Phases", "Heading1"),
@@ -2412,6 +2728,35 @@ def write_pdf_report(report_path, context, html=None):
     append_section(lines, "Top Honey Files")
     append_rows(lines, context["top_honey_files"], lambda row: f"- {row['path']}: {row['count']} touches", "No honey file access observed.")
 
+    append_section(lines, "YARA Detection Summary")
+    lines.append(f"- Files Scanned: {context['yara_total_scans']}")
+    lines.append(f"- Rule Matches: {context['yara_total_matches']}")
+
+    append_section(lines, "Top YARA Rules")
+    append_rows(lines, context["yara_top_rules"], lambda row: f"- {row['rule']}: {row['count']} matches", "No YARA rule matches detected.")
+
+    append_section(lines, "YARA Evidence")
+    append_rows(
+        lines,
+        context["yara_evidence"][:12],
+        lambda row: f"- {row['time']} {row['source']} {row['file_name']} | {row['rule']} | {row['severity']} | {row['description']}",
+        "No YARA evidence matched this report window.",
+    )
+
+    append_section(lines, "Hybrid File Analysis")
+    lines.append(f"- Artifacts Analyzed: {context['file_total_analyses']}")
+    lines.append(f"- Suspicious Files: {context['suspicious_file_count']}")
+    lines.append(f"- VT Confirmed Payloads: {context['vt_confirmed_payloads']}")
+    lines.append(f"- MIME Mismatches: {context['mime_mismatch_count']}")
+
+    append_section(lines, "File Evidence")
+    append_rows(
+        lines,
+        context["file_evidence"][:12],
+        lambda row: f"- {row['time']} {row['source']} {row['file_name']} | {row['sha256']} | MIME={row['mime']} mismatch={row['mime_mismatch']} | VT={row['vt_verdict']}/{row['vt_detections']} | YARA={row['yara_rule']} | {row['risk']}",
+        "No suspicious file-analysis evidence matched this report window.",
+    )
+
     append_section(lines, "Attack Types")
     append_rows(lines, context["attack_type_counts"], lambda row: f"- {row['label']}: {row['count']} events", "No attack type data available.")
 
@@ -2494,7 +2839,17 @@ def write_pdf_report(report_path, context, html=None):
     output.extend(f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_obj_num} 0 R >>\nstartxref\n{xref_start}\n%%EOF\n".encode())
     Path(report_path).write_bytes(bytes(output))
 
-def fetch_cowrie_logs(limit=200, time_range="7d", source_filter="ALL", attack_type_filter="ALL", risk_filter="ALL"):
+def fetch_cowrie_logs(
+    limit=200,
+    time_range="7d",
+    source_filter="ALL",
+    attack_type_filter="ALL",
+    risk_filter="ALL",
+    yara_filter="ALL",
+    vt_filter="ALL",
+    mime_filter="ALL",
+    upload_filter="ALL",
+):
     if source_filter not in ["ALL", "SSH"]:
         return []
 
@@ -2502,13 +2857,97 @@ def fetch_cowrie_logs(limit=200, time_range="7d", source_filter="ALL", attack_ty
     cursor = conn.cursor()
 
     time_clause = build_time_clause(time_range)
+    has_yara_table = yara_scan_table_exists(cursor)
+    has_file_table = file_analysis_table_exists(cursor)
+
+    yara_select = """
+            '' AS YaraMatchedRule,
+            '' AS YaraSeverity,
+            '' AS YaraDescription,
+            '' AS YaraStatus
+    """
+    yara_join = ""
+    if has_yara_table:
+        yara_select = """
+            COALESCE(yara_summary.MatchedRule, '') AS YaraMatchedRule,
+            COALESCE(yara_summary.RuleSeverity, '') AS YaraSeverity,
+            COALESCE(yara_summary.RuleDescription, '') AS YaraDescription,
+            COALESCE(yara_summary.ScanStatus, '') AS YaraStatus
+        """
+        yara_join = """
+        OUTER APPLY (
+            SELECT TOP 1
+                MatchedRule,
+                RuleSeverity,
+                RuleDescription,
+                ScanStatus
+            FROM dbo.YaraScanResults
+            WHERE RelatedTable = 'dbo.CowrieLogs'
+              AND RelatedLogID = dbo.CowrieLogs.LogID
+            ORDER BY
+                CASE RuleSeverity
+                    WHEN 'VERY_CRITICAL' THEN 5
+                    WHEN 'CRITICAL' THEN 4
+                    WHEN 'HIGH' THEN 3
+                    WHEN 'MEDIUM' THEN 2
+                    WHEN 'LOW' THEN 1
+                    ELSE 0
+                END DESC,
+                ScanTime DESC
+        ) AS yara_summary
+        """
+
+    file_select = """
+            '' AS FileSHA256,
+            '' AS FileMimeType,
+            CAST(0 AS INT) AS FileMimeMismatch,
+            CAST(0 AS INT) AS FileVTMalicious,
+            CAST(0 AS INT) AS FileVTDetectionCount,
+            CAST(0 AS INT) AS FileVTReputation,
+            '' AS FileVTVerdict,
+            '' AS FileVTStatus,
+            CAST(0 AS INT) AS FileExtensionSuspicious,
+            CAST(0 AS INT) AS FileFilenameSuspicious,
+            '' AS FileAnalysisStatus
+    """
+    file_join = ""
+    if has_file_table:
+        file_select = """
+            COALESCE(file_summary.FileSHA256, '') AS FileSHA256,
+            COALESCE(file_summary.MimeType, '') AS FileMimeType,
+            COALESCE(file_summary.MimeMismatch, 0) AS FileMimeMismatch,
+            COALESCE(file_summary.VTMalicious, 0) AS FileVTMalicious,
+            COALESCE(file_summary.VTDetectionCount, 0) AS FileVTDetectionCount,
+            COALESCE(file_summary.VTReputation, 0) AS FileVTReputation,
+            COALESCE(file_summary.VTVerdict, '') AS FileVTVerdict,
+            COALESCE(file_summary.VTStatus, '') AS FileVTStatus,
+            COALESCE(file_summary.ExtensionSuspicious, 0) AS FileExtensionSuspicious,
+            COALESCE(file_summary.FilenameSuspicious, 0) AS FileFilenameSuspicious,
+            COALESCE(file_summary.AnalysisStatus, '') AS FileAnalysisStatus
+        """
+        file_join = """
+        OUTER APPLY (
+            SELECT TOP 1
+                FileSHA256, MimeType, MimeMismatch, VTMalicious, VTDetectionCount,
+                VTReputation, VTVerdict, VTStatus, ExtensionSuspicious,
+                FilenameSuspicious, AnalysisStatus
+            FROM dbo.FileAnalysisResults
+            WHERE RelatedTable = 'dbo.CowrieLogs'
+              AND RelatedLogID = dbo.CowrieLogs.LogID
+            ORDER BY UpdatedAt DESC, AnalysisTime DESC
+        ) AS file_summary
+        """
 
     query = f"""
         SELECT TOP {limit}
             LogID, EventTime, SrcIP, CommandInput, RiskScore, RiskLevel, EventID, AttackType, SessionID,
             Country, CountryCode, Region, City, Latitude, Longitude, GeoLabel,
-            TI_AbuseConfidence, TI_TotalReports, TI_ISP, TI_CountryName
+            TI_AbuseConfidence, TI_TotalReports, TI_ISP, TI_CountryName,
+            {yara_select},
+            {file_select}
         FROM dbo.CowrieLogs
+        {yara_join}
+        {file_join}
         WHERE EventTime >= {time_clause}
     """
 
@@ -2521,6 +2960,35 @@ def fetch_cowrie_logs(limit=200, time_range="7d", source_filter="ALL", attack_ty
     if risk_filter != "ALL":
         query += " AND RiskLevel = ?"
         params.append(risk_filter)
+
+    if has_yara_table:
+        if yara_filter == "MATCHED":
+            query += " AND COALESCE(yara_summary.MatchedRule, '') <> ''"
+        elif yara_filter == "CLEAN":
+            query += " AND COALESCE(yara_summary.MatchedRule, '') = ''"
+
+    if has_file_table:
+        if vt_filter == "MALICIOUS":
+            query += " AND COALESCE(file_summary.VTMalicious, 0) = 1"
+        elif vt_filter == "PENDING":
+            query += " AND COALESCE(file_summary.AnalysisStatus, '') = 'VT_PENDING'"
+        if mime_filter == "MISMATCH":
+            query += " AND COALESCE(file_summary.MimeMismatch, 0) = 1"
+        if upload_filter == "SUSPICIOUS":
+            yara_suspicion_clause = "COALESCE(yara_summary.MatchedRule, '') <> ''" if has_yara_table else "1 = 0"
+            query += f"""
+ AND (
+    COALESCE(file_summary.ExtensionSuspicious, 0) = 1
+    OR COALESCE(file_summary.FilenameSuspicious, 0) = 1
+    OR COALESCE(file_summary.MimeMismatch, 0) = 1
+    OR COALESCE(file_summary.VTMalicious, 0) = 1
+    OR {yara_suspicion_clause}
+ )
+"""
+    elif vt_filter != "ALL" or mime_filter != "ALL" or upload_filter != "ALL":
+        cursor.close()
+        conn.close()
+        return []
 
     query += " ORDER BY LogID DESC"
 
@@ -2560,11 +3028,37 @@ def fetch_cowrie_logs(limit=200, time_range="7d", source_filter="ALL", attack_ty
             "ti_abuse_confidence": row.TI_AbuseConfidence or 0,
             "ti_total_reports": row.TI_TotalReports or 0,
             "ti_isp": row.TI_ISP or "",
-            "ti_country_name": row.TI_CountryName or ""
+            "ti_country_name": row.TI_CountryName or "",
+            "yara_matched": bool((row.YaraMatchedRule or "").strip()),
+            "yara_rule_name": row.YaraMatchedRule or "",
+            "yara_severity": row.YaraSeverity or "",
+            "yara_description": row.YaraDescription or "",
+            "yara_status": row.YaraStatus or "",
+            "file_sha256": row.FileSHA256 or "",
+            "mime_type": row.FileMimeType or "",
+            "mime_mismatch": bool(row.FileMimeMismatch),
+            "vt_malicious": bool(row.FileVTMalicious),
+            "vt_detection_count": row.FileVTDetectionCount or 0,
+            "vt_reputation": row.FileVTReputation or 0,
+            "vt_verdict": row.FileVTVerdict or "",
+            "vt_status": row.FileVTStatus or "",
+            "extension_suspicious": bool(row.FileExtensionSuspicious),
+            "filename_suspicious": bool(row.FileFilenameSuspicious),
+            "file_analysis_status": row.FileAnalysisStatus or "",
         })
     return attacks
 
-def fetch_web_logs(limit=200, time_range="7d", source_filter="ALL", attack_type_filter="ALL", risk_filter="ALL"):
+def fetch_web_logs(
+    limit=200,
+    time_range="7d",
+    source_filter="ALL",
+    attack_type_filter="ALL",
+    risk_filter="ALL",
+    yara_filter="ALL",
+    vt_filter="ALL",
+    mime_filter="ALL",
+    upload_filter="ALL",
+):
     if source_filter not in ["ALL", "WEB"]:
         return []
 
@@ -2572,13 +3066,97 @@ def fetch_web_logs(limit=200, time_range="7d", source_filter="ALL", attack_type_
     cursor = conn.cursor()
 
     time_clause = build_time_clause(time_range)
+    has_yara_table = yara_scan_table_exists(cursor)
+    has_file_table = file_analysis_table_exists(cursor)
+
+    yara_select = """
+            '' AS YaraMatchedRule,
+            '' AS YaraSeverity,
+            '' AS YaraDescription,
+            '' AS YaraStatus
+    """
+    yara_join = ""
+    if has_yara_table:
+        yara_select = """
+            COALESCE(yara_summary.MatchedRule, '') AS YaraMatchedRule,
+            COALESCE(yara_summary.RuleSeverity, '') AS YaraSeverity,
+            COALESCE(yara_summary.RuleDescription, '') AS YaraDescription,
+            COALESCE(yara_summary.ScanStatus, '') AS YaraStatus
+        """
+        yara_join = """
+        OUTER APPLY (
+            SELECT TOP 1
+                MatchedRule,
+                RuleSeverity,
+                RuleDescription,
+                ScanStatus
+            FROM dbo.YaraScanResults
+            WHERE RelatedTable = 'dbo.WebHoneypotLogs'
+              AND RelatedLogID = dbo.WebHoneypotLogs.LogID
+            ORDER BY
+                CASE RuleSeverity
+                    WHEN 'VERY_CRITICAL' THEN 5
+                    WHEN 'CRITICAL' THEN 4
+                    WHEN 'HIGH' THEN 3
+                    WHEN 'MEDIUM' THEN 2
+                    WHEN 'LOW' THEN 1
+                    ELSE 0
+                END DESC,
+                ScanTime DESC
+        ) AS yara_summary
+        """
+
+    file_select = """
+            '' AS FileSHA256,
+            '' AS FileMimeType,
+            CAST(0 AS INT) AS FileMimeMismatch,
+            CAST(0 AS INT) AS FileVTMalicious,
+            CAST(0 AS INT) AS FileVTDetectionCount,
+            CAST(0 AS INT) AS FileVTReputation,
+            '' AS FileVTVerdict,
+            '' AS FileVTStatus,
+            CAST(0 AS INT) AS FileExtensionSuspicious,
+            CAST(0 AS INT) AS FileFilenameSuspicious,
+            '' AS FileAnalysisStatus
+    """
+    file_join = ""
+    if has_file_table:
+        file_select = """
+            COALESCE(file_summary.FileSHA256, '') AS FileSHA256,
+            COALESCE(file_summary.MimeType, '') AS FileMimeType,
+            COALESCE(file_summary.MimeMismatch, 0) AS FileMimeMismatch,
+            COALESCE(file_summary.VTMalicious, 0) AS FileVTMalicious,
+            COALESCE(file_summary.VTDetectionCount, 0) AS FileVTDetectionCount,
+            COALESCE(file_summary.VTReputation, 0) AS FileVTReputation,
+            COALESCE(file_summary.VTVerdict, '') AS FileVTVerdict,
+            COALESCE(file_summary.VTStatus, '') AS FileVTStatus,
+            COALESCE(file_summary.ExtensionSuspicious, 0) AS FileExtensionSuspicious,
+            COALESCE(file_summary.FilenameSuspicious, 0) AS FileFilenameSuspicious,
+            COALESCE(file_summary.AnalysisStatus, '') AS FileAnalysisStatus
+        """
+        file_join = """
+        OUTER APPLY (
+            SELECT TOP 1
+                FileSHA256, MimeType, MimeMismatch, VTMalicious, VTDetectionCount,
+                VTReputation, VTVerdict, VTStatus, ExtensionSuspicious,
+                FilenameSuspicious, AnalysisStatus
+            FROM dbo.FileAnalysisResults
+            WHERE RelatedTable = 'dbo.WebHoneypotLogs'
+              AND RelatedLogID = dbo.WebHoneypotLogs.LogID
+            ORDER BY UpdatedAt DESC, AnalysisTime DESC
+        ) AS file_summary
+        """
 
     query = f"""
         SELECT TOP {limit}
             LogID, EventTime, SrcIP, Payload, RiskScore, RiskLevel, AttackType, Stage, Path, Notes, SessionID, Method,
             Country, CountryCode, Region, City, Latitude, Longitude, GeoLabel,
-            TI_AbuseConfidence, TI_TotalReports, TI_ISP, TI_CountryName
+            TI_AbuseConfidence, TI_TotalReports, TI_ISP, TI_CountryName,
+            {yara_select},
+            {file_select}
         FROM dbo.WebHoneypotLogs
+        {yara_join}
+        {file_join}
         WHERE EventTime >= {time_clause}
     """
 
@@ -2591,6 +3169,35 @@ def fetch_web_logs(limit=200, time_range="7d", source_filter="ALL", attack_type_
     if risk_filter != "ALL":
         query += " AND RiskLevel = ?"
         params.append(risk_filter)
+
+    if has_yara_table:
+        if yara_filter == "MATCHED":
+            query += " AND COALESCE(yara_summary.MatchedRule, '') <> ''"
+        elif yara_filter == "CLEAN":
+            query += " AND COALESCE(yara_summary.MatchedRule, '') = ''"
+
+    if has_file_table:
+        if vt_filter == "MALICIOUS":
+            query += " AND COALESCE(file_summary.VTMalicious, 0) = 1"
+        elif vt_filter == "PENDING":
+            query += " AND COALESCE(file_summary.AnalysisStatus, '') = 'VT_PENDING'"
+        if mime_filter == "MISMATCH":
+            query += " AND COALESCE(file_summary.MimeMismatch, 0) = 1"
+        if upload_filter == "SUSPICIOUS":
+            yara_suspicion_clause = "COALESCE(yara_summary.MatchedRule, '') <> ''" if has_yara_table else "1 = 0"
+            query += f"""
+ AND (
+    COALESCE(file_summary.ExtensionSuspicious, 0) = 1
+    OR COALESCE(file_summary.FilenameSuspicious, 0) = 1
+    OR COALESCE(file_summary.MimeMismatch, 0) = 1
+    OR COALESCE(file_summary.VTMalicious, 0) = 1
+    OR {yara_suspicion_clause}
+ )
+"""
+    elif vt_filter != "ALL" or mime_filter != "ALL" or upload_filter != "ALL":
+        cursor.close()
+        conn.close()
+        return []
 
     query += " ORDER BY LogID DESC"
 
@@ -2633,22 +3240,58 @@ def fetch_web_logs(limit=200, time_range="7d", source_filter="ALL", attack_type_
             "ti_abuse_confidence": row.TI_AbuseConfidence or 0,
             "ti_total_reports": row.TI_TotalReports or 0,
             "ti_isp": row.TI_ISP or "",
-            "ti_country_name": row.TI_CountryName or ""
+            "ti_country_name": row.TI_CountryName or "",
+            "yara_matched": bool((row.YaraMatchedRule or "").strip()),
+            "yara_rule_name": row.YaraMatchedRule or "",
+            "yara_severity": row.YaraSeverity or "",
+            "yara_description": row.YaraDescription or "",
+            "yara_status": row.YaraStatus or "",
+            "file_sha256": row.FileSHA256 or "",
+            "mime_type": row.FileMimeType or "",
+            "mime_mismatch": bool(row.FileMimeMismatch),
+            "vt_malicious": bool(row.FileVTMalicious),
+            "vt_detection_count": row.FileVTDetectionCount or 0,
+            "vt_reputation": row.FileVTReputation or 0,
+            "vt_verdict": row.FileVTVerdict or "",
+            "vt_status": row.FileVTStatus or "",
+            "extension_suspicious": bool(row.FileExtensionSuspicious),
+            "filename_suspicious": bool(row.FileFilenameSuspicious),
+            "file_analysis_status": row.FileAnalysisStatus or "",
         })
     return attacks
 
-def fetch_all_logs(limit_each=200, time_range="7d", source_filter="ALL", attack_type_filter="ALL", risk_filter="ALL"):
+def fetch_all_logs(
+    limit_each=200,
+    time_range="7d",
+    source_filter="ALL",
+    attack_type_filter="ALL",
+    risk_filter="ALL",
+    yara_filter="ALL",
+    vt_filter="ALL",
+    mime_filter="ALL",
+    upload_filter="ALL",
+):
     combined = (
-        fetch_cowrie_logs(limit_each, time_range, source_filter, attack_type_filter, risk_filter)
-        + fetch_web_logs(limit_each, time_range, source_filter, attack_type_filter, risk_filter)
+        fetch_cowrie_logs(limit_each, time_range, source_filter, attack_type_filter, risk_filter, yara_filter, vt_filter, mime_filter, upload_filter)
+        + fetch_web_logs(limit_each, time_range, source_filter, attack_type_filter, risk_filter, yara_filter, vt_filter, mime_filter, upload_filter)
     )
     combined.sort(key=lambda x: x["timestamp"], reverse=True)
     return combined[:300]
 
-def build_dashboard_data(time_range="7d", source_filter="ALL", attack_type_filter="ALL", risk_filter="ALL"):
-    attacks = fetch_all_logs(200, time_range, source_filter, attack_type_filter, risk_filter)
+def build_dashboard_data(
+    time_range="7d",
+    source_filter="ALL",
+    attack_type_filter="ALL",
+    risk_filter="ALL",
+    yara_filter="ALL",
+    vt_filter="ALL",
+    mime_filter="ALL",
+    upload_filter="ALL",
+):
+    attacks = fetch_all_logs(200, time_range, source_filter, attack_type_filter, risk_filter, yara_filter, vt_filter, mime_filter, upload_filter)
 
     total = len(attacks)
+    very_critical = len([a for a in attacks if a["level"] == "VERY_CRITICAL"])
     critical = len([a for a in attacks if a["level"] == "CRITICAL"])
     high = len([a for a in attacks if a["level"] == "HIGH"])
     medium = len([a for a in attacks if a["level"] == "MEDIUM"])
@@ -2711,6 +3354,7 @@ def build_dashboard_data(time_range="7d", source_filter="ALL", attack_type_filte
         "stats": {
             "known_malicious": known_malicious,
             "total": total,
+            "very_critical": very_critical,
             "critical": critical,
             "high": high,
             "medium": medium,
@@ -2721,8 +3365,9 @@ def build_dashboard_data(time_range="7d", source_filter="ALL", attack_type_filte
             "status": "Active"
         },
         "charts": {
-            "risk_labels": ["CRITICAL", "HIGH", "MEDIUM", "LOW"],
+            "risk_labels": ["VERY_CRITICAL", "CRITICAL", "HIGH", "MEDIUM", "LOW"],
             "risk_values": [
+                risk_counter.get("VERY_CRITICAL", 0),
                 risk_counter.get("CRITICAL", 0),
                 risk_counter.get("HIGH", 0),
                 risk_counter.get("MEDIUM", 0),
@@ -2749,7 +3394,11 @@ def build_dashboard_data(time_range="7d", source_filter="ALL", attack_type_filte
             "time_range": time_range,
             "source_filter": source_filter,
             "attack_type_filter": attack_type_filter,
-            "risk_filter": risk_filter
+            "risk_filter": risk_filter,
+            "yara_filter": yara_filter,
+            "vt_filter": vt_filter,
+            "mime_filter": mime_filter,
+            "upload_filter": upload_filter,
         }
     }
 
@@ -2759,6 +3408,10 @@ def get_filters():
         "source_filter": request.args.get("source", "ALL"),
         "attack_type_filter": request.args.get("attack_type", "ALL"),
         "risk_filter": request.args.get("risk", "ALL"),
+        "yara_filter": request.args.get("yara", "ALL"),
+        "vt_filter": "ALL",
+        "mime_filter": "ALL",
+        "upload_filter": request.args.get("upload", "ALL"),
     }
 
 def build_attack_path_mockup_data():
@@ -3260,7 +3913,7 @@ def build_attack_path_timeline_events(selected_events):
 
         timeline.append({
             "id": event.get("log_id") or f"event-{index}",
-            "timestamp": event.get("timestamp") or "",
+            "timestamp": format_attack_profile_time(event.get("timestamp")),
             "stage": normalized_stage,
             "phase": phase,
             "source": event.get("source") or "Unknown",
@@ -3345,7 +3998,7 @@ def build_attack_path_view_data(attacks, focus_ip=""):
                 "id": event.get("log_id") or f"log-{index}",
                 "label": label,
                 "subtitle": subtitle,
-                "timestamp": event.get("timestamp") or "Unknown time",
+                "timestamp": format_attack_profile_time(event.get("timestamp")),
                 "phase": phase_name,
                 "attack_type": event.get("attack_type") or "Unknown",
                 "system": event.get("source") or "Unknown",
@@ -3459,8 +4112,8 @@ def build_attack_path_view_data(attacks, focus_ip=""):
         "attacker": {
             "ip": selected_ip or "No attacker selected",
             "risk_level": f"{risk_labels.get(highest_level, 'Low')} Risk" if selected_events else "No Risk",
-            "first_seen": selected_events[0].get("timestamp") if selected_events else "N/A",
-            "last_seen": selected_events[-1].get("timestamp") if selected_events else "N/A",
+            "first_seen": format_attack_profile_time(selected_events[0].get("timestamp")) if selected_events else "N/A",
+            "last_seen": format_attack_profile_time(selected_events[-1].get("timestamp")) if selected_events else "N/A",
             "total_events": len(selected_events),
             "systems_touched": systems_touched,
             "risk_score": max_score,
@@ -3678,21 +4331,90 @@ def build_cowrie_live_where(
                 OR ISNULL(PasswordAttempt, '') LIKE ?
                 OR ISNULL(CommandInput, '') LIKE ?
                 OR ISNULL(EventID, '') LIKE ?
+                OR ISNULL(AttackType, '') LIKE ?
                 OR ISNULL(SessionID, '') LIKE ?
                 OR ISNULL(RawJSON, '') LIKE ?
             )
         """)
-        params.extend([like_value] * 7)
+        params.extend([like_value] * 8)
 
     return " AND ".join(clauses), params
+
+def build_web_live_where(
+    search="",
+    date_mode="7d",
+    start_date="",
+    end_date="",
+    start_hour="0",
+    start_minute="0",
+    end_hour="23",
+    end_minute="59",
+):
+    clauses = []
+    params = []
+
+    if date_mode == "custom":
+        start_dt = parse_live_monitor_date(
+            start_date,
+            hour=parse_time_part(start_hour, 0, 0, 23),
+            minute=parse_time_part(start_minute, 0, 0, 59),
+        )
+        end_dt = parse_live_monitor_date(
+            end_date,
+            hour=parse_time_part(end_hour, 23, 0, 23),
+            minute=parse_time_part(end_minute, 59, 0, 59),
+        )
+        if start_dt:
+            clauses.append("EventTime >= ?")
+            params.append(start_dt)
+        if end_dt:
+            clauses.append("EventTime < ?")
+            params.append(end_dt + timedelta(minutes=1))
+        if not start_dt and not end_dt:
+            clauses.append("EventTime >= DATEADD(DAY, -7, GETDATE())")
+    else:
+        clauses.append("EventTime >= DATEADD(DAY, -7, GETDATE())")
+
+    clean_search = (search or "").strip()
+    if clean_search:
+        like_value = f"%{clean_search}%"
+        clauses.append("""
+            (
+                CAST(SrcIP AS NVARCHAR(100)) LIKE ?
+                OR ISNULL(Method, '') LIKE ?
+                OR ISNULL(Path, '') LIKE ?
+                OR ISNULL(QueryString, '') LIKE ?
+                OR ISNULL(UsernameAttempt, '') LIKE ?
+                OR ISNULL(PasswordAttempt, '') LIKE ?
+                OR ISNULL(Payload, '') LIKE ?
+                OR ISNULL(AttackType, '') LIKE ?
+                OR ISNULL(Stage, '') LIKE ?
+                OR ISNULL(SessionID, '') LIKE ?
+                OR ISNULL(Notes, '') LIKE ?
+                OR ISNULL(RawJSON, '') LIKE ?
+            )
+        """)
+        params.extend([like_value] * 12)
+
+    return " AND ".join(clauses), params
+
+def format_live_event_time(event_time):
+    if hasattr(event_time, "strftime"):
+        return event_time.strftime("%Y-%m-%d %H:%M:%S")
+    return str(event_time or "")
+
+def sort_live_event_time(event_time):
+    if hasattr(event_time, "isoformat"):
+        return event_time.isoformat()
+    return str(event_time or "")
 
 def cowrie_row_to_attack(row):
     attack_type = row.AttackType or infer_attack_type(row.EventID, row.CommandInput, row.RiskLevel)
     event_time = row.EventTime
     return {
         "log_id": f"cowrie-{row.LogID}",
-        "timestamp": event_time.strftime("%Y-%m-%d %H:%M:%S") if event_time else "",
-        "sort_timestamp": event_time.isoformat() if event_time else "",
+        "timestamp": format_live_event_time(event_time),
+        "sort_timestamp": sort_live_event_time(event_time),
         "src_ip": normalize_ip(row.SrcIP),
         "payload": row.CommandInput or row.EventID or "",
         "score": row.RiskScore or 0,
@@ -3717,6 +4439,50 @@ def cowrie_row_to_attack(row):
             attack_type=attack_type,
             eventid=row.EventID or "",
             payload=row.CommandInput or "",
+        ),
+        "ti_abuse_confidence": row.TI_AbuseConfidence or 0,
+        "ti_total_reports": row.TI_TotalReports or 0,
+        "ti_isp": row.TI_ISP or "",
+        "ti_country_name": row.TI_CountryName or "",
+    }
+
+def live_row_to_attack(row):
+    source = (row.SourceType or "").upper()
+    event_time = row.EventTime
+    payload = row.Payload or row.EventID or ""
+    attack_type = row.AttackType or (
+        infer_attack_type(row.EventID, payload, row.RiskLevel) if source == "SSH" else "Unknown"
+    )
+
+    return {
+        "log_id": f"{source.lower()}-{row.LogID}",
+        "timestamp": format_live_event_time(event_time),
+        "sort_timestamp": sort_live_event_time(event_time),
+        "src_ip": normalize_ip(row.SrcIP),
+        "payload": payload,
+        "score": row.RiskScore or 0,
+        "level": row.RiskLevel or "LOW",
+        "eventid": row.EventID or "",
+        "attack_type": attack_type,
+        "source": source or "Unknown",
+        "session_id": row.SessionID or "",
+        "method": row.Method or "",
+        "notes": row.Notes or "",
+        "geo": row.GeoLabel or row.Country or "Unknown",
+        "country": row.Country or "Unknown",
+        "country_code": row.CountryCode or "",
+        "region": row.Region or "",
+        "city": row.City or "",
+        "lat": row.Latitude,
+        "lon": row.Longitude,
+        "username": row.Username or "",
+        "password_attempt": row.PasswordAttempt or "",
+        "owasp_top10": infer_owasp_top10(
+            source=source or "Unknown",
+            attack_type=attack_type,
+            eventid=row.EventID or "",
+            payload=f"{payload} {row.Notes or ''}",
+            method=row.Method or "",
         ),
         "ti_abuse_confidence": row.TI_AbuseConfidence or 0,
         "ti_total_reports": row.TI_TotalReports or 0,
@@ -3802,6 +4568,160 @@ def fetch_paginated_cowrie_logs(
         "status": "Active",
     }
 
+def fetch_paginated_live_logs(
+    page=1,
+    per_page=50,
+    search="",
+    date_mode="7d",
+    start_date="",
+    end_date="",
+    start_hour="0",
+    start_minute="0",
+    end_hour="23",
+    end_minute="59",
+):
+    page = parse_positive_int(page, 1, 1, 100000)
+    per_page = parse_positive_int(per_page, 50, 10, 100)
+    offset = (page - 1) * per_page
+    cowrie_where, cowrie_params = build_cowrie_live_where(
+        search,
+        date_mode,
+        start_date,
+        end_date,
+        start_hour,
+        start_minute,
+        end_hour,
+        end_minute,
+    )
+    web_where, web_params = build_web_live_where(
+        search,
+        date_mode,
+        start_date,
+        end_date,
+        start_hour,
+        start_minute,
+        end_hour,
+        end_minute,
+    )
+
+    live_events_cte = f"""
+        WITH live_events AS (
+            SELECT
+                CAST('SSH' AS NVARCHAR(10)) AS SourceType,
+                LogID,
+                EventTime,
+                SrcIP,
+                ISNULL(Username, '') AS Username,
+                ISNULL(PasswordAttempt, '') AS PasswordAttempt,
+                ISNULL(CommandInput, '') AS Payload,
+                RiskScore,
+                RiskLevel,
+                ISNULL(EventID, '') AS EventID,
+                ISNULL(AttackType, '') AS AttackType,
+                ISNULL(SessionID, '') AS SessionID,
+                ISNULL(Country, 'Unknown') AS Country,
+                ISNULL(CountryCode, '') AS CountryCode,
+                ISNULL(Region, '') AS Region,
+                ISNULL(City, '') AS City,
+                Latitude,
+                Longitude,
+                ISNULL(GeoLabel, '') AS GeoLabel,
+                TI_AbuseConfidence,
+                TI_TotalReports,
+                ISNULL(TI_ISP, '') AS TI_ISP,
+                ISNULL(TI_CountryName, '') AS TI_CountryName,
+                CAST('' AS NVARCHAR(20)) AS Method,
+                CAST('' AS NVARCHAR(MAX)) AS Notes
+            FROM dbo.CowrieLogs
+            WHERE {cowrie_where}
+
+            UNION ALL
+
+            SELECT
+                CAST('WEB' AS NVARCHAR(10)) AS SourceType,
+                LogID,
+                EventTime,
+                SrcIP,
+                ISNULL(UsernameAttempt, '') AS Username,
+                ISNULL(PasswordAttempt, '') AS PasswordAttempt,
+                COALESCE(Payload, Path, '') AS Payload,
+                RiskScore,
+                RiskLevel,
+                ISNULL(Path, '') AS EventID,
+                ISNULL(AttackType, '') AS AttackType,
+                ISNULL(SessionID, '') AS SessionID,
+                ISNULL(Country, 'Unknown') AS Country,
+                ISNULL(CountryCode, '') AS CountryCode,
+                ISNULL(Region, '') AS Region,
+                ISNULL(City, '') AS City,
+                Latitude,
+                Longitude,
+                ISNULL(GeoLabel, '') AS GeoLabel,
+                TI_AbuseConfidence,
+                TI_TotalReports,
+                ISNULL(TI_ISP, '') AS TI_ISP,
+                ISNULL(TI_CountryName, '') AS TI_CountryName,
+                ISNULL(Method, '') AS Method,
+                ISNULL(Notes, '') AS Notes
+            FROM dbo.WebHoneypotLogs
+            WHERE {web_where}
+        )
+    """
+    params = cowrie_params + web_params
+
+    conn = pyodbc.connect(CONN_STR)
+    cursor = conn.cursor()
+    try:
+        stats_query = live_events_cte + """
+            SELECT
+                COUNT(*) AS TotalRows,
+                SUM(CASE WHEN RiskScore >= 50 THEN 1 ELSE 0 END) AS ThreatRows,
+                SUM(CASE WHEN RiskLevel = 'CRITICAL' THEN 1 ELSE 0 END) AS CriticalRows,
+                SUM(CASE WHEN RiskLevel = 'HIGH' THEN 1 ELSE 0 END) AS HighRows,
+                COUNT(DISTINCT SrcIP) AS UniqueAttackers
+            FROM live_events
+        """
+        cursor.execute(stats_query, params)
+        stats_row = cursor.fetchone()
+
+        query = live_events_cte + f"""
+            SELECT
+                SourceType, LogID, EventTime, SrcIP, Username, PasswordAttempt, Payload,
+                RiskScore, RiskLevel, EventID, AttackType, SessionID,
+                Country, CountryCode, Region, City, Latitude, Longitude, GeoLabel,
+                TI_AbuseConfidence, TI_TotalReports, TI_ISP, TI_CountryName,
+                Method, Notes
+            FROM live_events
+            ORDER BY EventTime DESC, SourceType DESC, LogID DESC
+            OFFSET {offset} ROWS FETCH NEXT {per_page} ROWS ONLY
+        """
+        cursor.execute(query, params)
+        rows = cursor.fetchall()
+    finally:
+        cursor.close()
+        conn.close()
+
+    total = int(stats_row.TotalRows or 0) if stats_row else 0
+    threat_total = int(stats_row.ThreatRows or 0) if stats_row else 0
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    attacks = [live_row_to_attack(row) for row in rows]
+    return attacks, {
+        "page": page,
+        "per_page": per_page,
+        "total": total,
+        "total_pages": total_pages,
+        "has_prev": page > 1,
+        "has_next": page < total_pages,
+    }, {
+        "total": total,
+        "threat_total": threat_total,
+        "traffic_total": max(0, total - threat_total),
+        "critical": int(stats_row.CriticalRows or 0) if stats_row else 0,
+        "high": int(stats_row.HighRows or 0) if stats_row else 0,
+        "unique_attackers": int(stats_row.UniqueAttackers or 0) if stats_row else 0,
+        "status": "Active",
+    }
+
 def build_live_monitor_snapshot(
     page=1,
     per_page=50,
@@ -3814,7 +4734,7 @@ def build_live_monitor_snapshot(
     end_hour="23",
     end_minute="59",
 ):
-    events, pagination, stats = fetch_paginated_cowrie_logs(
+    events, pagination, stats = fetch_paginated_live_logs(
         page=page,
         per_page=per_page,
         search=search,
@@ -3985,52 +4905,12 @@ def build_attacker_profiles_data(focus_ip="", **filters):
     return data
 
 def build_threat_intel_data(**filters):
-    data = build_dashboard_data(**filters)
-    attacks = data["attacks"]
-
-    malicious = [a for a in attacks if (a.get("ti_abuse_confidence", 0) or 0) >= 50]
-    malicious.sort(key=lambda x: ((x.get("ti_abuse_confidence", 0) or 0), (x.get("ti_total_reports", 0) or 0)), reverse=True)
-
-    isp_counter = Counter(a.get("ti_isp") or "Unknown" for a in malicious if a.get("src_ip"))
-    country_counter = Counter(a.get("ti_country_name") or a.get("country") or "Unknown" for a in malicious if a.get("src_ip"))
-    confidence_bands = Counter()
-    for attack in attacks:
-        score = attack.get("ti_abuse_confidence", 0) or 0
-        if score >= 75:
-            confidence_bands["75-100"] += 1
-        elif score >= 50:
-            confidence_bands["50-74"] += 1
-        elif score >= 25:
-            confidence_bands["25-49"] += 1
-        else:
-            confidence_bands["0-24"] += 1
-
-    data["malicious_ips"] = malicious[:25]
-    candidate_ips = []
-    seen_ips = set()
-    for attack in attacks:
-        ip = (attack.get("src_ip") or "").strip()
-        if not ip or ip in seen_ips:
-            continue
-        seen_ips.add(ip)
-        candidate_ips.append(
-            {
-                "ip": ip,
-                "source": attack.get("source") or "Unknown",
-                "attack_type": attack.get("attack_type") or "Unknown",
-                "level": attack.get("level") or "LOW",
-                "is_local": is_local_ip(ip),
-            }
-        )
-        if len(candidate_ips) >= 12:
-            break
-
-    data["candidate_ips"] = candidate_ips
-    data["top_isps"] = [{"label": k, "count": v} for k, v in isp_counter.most_common(8)]
-    data["top_ti_countries"] = [{"label": k, "count": v} for k, v in country_counter.most_common(8)]
-    data["charts"]["ti_confidence_labels"] = list(confidence_bands.keys())
-    data["charts"]["ti_confidence_values"] = list(confidence_bands.values())
-    return data
+    return {
+        "stats": {"status": "Active"},
+        "charts": {},
+        "maps": {},
+        "filters": filters,
+    }
 
 def build_geo_view_data(**filters):
     data = build_dashboard_data(**filters)
@@ -4177,17 +5057,53 @@ def build_malware_data(**filters):
 
     malware_attacks = [
         a for a in attacks
-        if a.get("attack_type") in ["Malicious File Upload", "Payload Execution", "Malicious Command Execution", "Credential Access"]
+        if a.get("attack_type") in [
+            "Malicious File Upload",
+            "Payload Execution",
+            "Malicious Command Execution",
+            "Credential Access",
+            "Suspicious File Upload",
+            "Structural Anomaly",
+        ] or any([
+            a.get("yara_matched"),
+            a.get("vt_malicious"),
+            a.get("mime_mismatch"),
+            a.get("extension_suspicious"),
+            a.get("filename_suspicious"),
+        ])
     ]
 
     filename_counter = Counter()
     extension_counter = Counter()
     uploader_counter = Counter()
+    yara_rule_counter = Counter()
+    yara_severity_counter = Counter()
+    mime_counter = Counter()
+    vt_confirmed = 0
+    mime_mismatches = 0
+    suspicious_uploads = 0
 
     for attack in malware_attacks:
         payload = attack.get("payload") or ""
         src_ip = attack.get("src_ip") or "Unknown"
         uploader_counter[src_ip] += 1
+        if attack.get("yara_matched"):
+            yara_rule_counter[attack.get("yara_rule_name") or "Matched"] += 1
+            yara_severity_counter[attack.get("yara_severity") or "UNKNOWN"] += 1
+        if attack.get("vt_malicious"):
+            vt_confirmed += 1
+        if attack.get("mime_mismatch"):
+            mime_mismatches += 1
+        if any([
+            attack.get("extension_suspicious"),
+            attack.get("filename_suspicious"),
+            attack.get("mime_mismatch"),
+            attack.get("yara_matched"),
+            attack.get("vt_malicious"),
+        ]):
+            suspicious_uploads += 1
+        if attack.get("mime_type"):
+            mime_counter[attack.get("mime_type")] += 1
 
         if "filename=" in payload:
             name = payload.split("filename=", 1)[1].strip()
@@ -4203,8 +5119,18 @@ def build_malware_data(**filters):
     data["malware_events"] = malware_attacks[:80]
     data["suspicious_filenames"] = [{"label": k, "count": v} for k, v in filename_counter.most_common(12)]
     data["top_uploaders"] = [{"label": k, "count": v} for k, v in uploader_counter.most_common(10)]
+    data["yara_hits"] = [attack for attack in malware_attacks if attack.get("yara_matched")]
+    data["top_yara_rules"] = [{"label": k, "count": v} for k, v in yara_rule_counter.most_common(10)]
+    data["stats"]["yara_hits"] = len(data["yara_hits"])
+    data["stats"]["vt_confirmed_payloads"] = vt_confirmed
+    data["stats"]["mime_mismatches"] = mime_mismatches
+    data["stats"]["suspicious_uploads"] = suspicious_uploads
     data["charts"]["extension_labels"] = list(extension_counter.keys())
     data["charts"]["extension_values"] = list(extension_counter.values())
+    data["charts"]["yara_severity_labels"] = list(yara_severity_counter.keys())
+    data["charts"]["yara_severity_values"] = list(yara_severity_counter.values())
+    data["charts"]["mime_labels"] = list(mime_counter.keys())
+    data["charts"]["mime_values"] = list(mime_counter.values())
     return data
 
 def build_sessions_data(**filters):
@@ -4451,6 +5377,7 @@ def generate_report_ajax():
 @app.route("/reports/history")
 @app.route("/report_history")
 def reports_history():
+    process_due_scheduled_reports()
     return jsonify({
         "status": "ok",
         "reports": list_generated_reports(),
@@ -4551,7 +5478,9 @@ def process_due_scheduled_reports():
             continue
         try:
             report_path = generate_executive_report(
-                date_range=report_date_range_for_type(schedule.get("report_type")),
+                date_range=schedule.get("date_range") or report_date_range_for_type(schedule.get("report_type")),
+                start_date=schedule.get("start_date") or None,
+                end_date=schedule.get("end_date") or None,
                 output_format=schedule.get("format", "pdf"),
                 report_type=schedule.get("report_type", "daily"),
                 severity_filter=schedule.get("severity_filter", "ALL"),
@@ -4589,14 +5518,32 @@ def schedule_report():
     payload = request.get_json(silent=True) or request.form
     schedules = list_scheduled_reports()
     frequency = (payload.get("frequency") or "daily").strip().lower()
-    generation_time = (payload.get("generation_time") or "09:00").strip()
+    generation_time = (payload.get("generation_time") or "").strip()
+    if not re.fullmatch(r"\d{2}:\d{2}", generation_time):
+        return jsonify({"status": "error", "message": "Choose a valid schedule time."}), 400
+    hour, minute = [int(part) for part in generation_time.split(":", 1)]
+    if hour > 23 or minute > 59:
+        return jsonify({"status": "error", "message": "Choose a valid schedule time."}), 400
+    date_range = (payload.get("date_range") or report_date_range_for_type(payload.get("report_type"))).strip()
+    start_date = (payload.get("start_date") or "").strip()
+    end_date = (payload.get("end_date") or "").strip()
+    if date_range == "custom":
+        if not start_date or not end_date:
+            return jsonify({"status": "error", "message": "Choose start and end dates for a custom scheduled report."}), 400
+        try:
+            if datetime.fromisoformat(end_date) < datetime.fromisoformat(start_date):
+                return jsonify({"status": "error", "message": "End date cannot be earlier than start date."}), 400
+        except ValueError:
+            return jsonify({"status": "error", "message": "Choose valid custom report dates."}), 400
     schedule = {
         "schedule_id": f"schedule_{datetime.now().strftime('%Y%m%d%H%M%S')}",
         "report_type": (payload.get("report_type") or "daily").strip(),
+        "date_range": date_range,
+        "start_date": start_date,
+        "end_date": end_date,
         "format": (payload.get("format") or "pdf").strip().lower(),
         "frequency": frequency,
         "generation_time": generation_time,
-        "recipient_email": (payload.get("recipient_email") or "").strip(),
         "severity_filter": (payload.get("severity_filter") or "ALL").strip(),
         "attack_phase_filter": (payload.get("attack_phase_filter") or "ALL").strip(),
         "include_raw_logs": str(payload.get("include_raw_logs", "1")).lower() in {"1", "true", "yes", "on"},
@@ -4725,39 +5672,47 @@ def alert_stream():
 def get_live_attacks():
     conn = pyodbc.connect(CONN_STR)
     cursor = conn.cursor()
-    try:
+    attacks = []
+
+    def table_columns(table_name):
         cursor.execute("""
             SELECT COLUMN_NAME
             FROM INFORMATION_SCHEMA.COLUMNS
             WHERE TABLE_SCHEMA = 'dbo'
-              AND TABLE_NAME = 'CowrieLogs'
-        """)
-        available_columns = {str(row.COLUMN_NAME).lower() for row in cursor.fetchall()}
+              AND TABLE_NAME = ?
+        """, table_name)
+        return {str(row.COLUMN_NAME).lower() for row in cursor.fetchall()}
 
-        def select_column(column_name, fallback_sql, alias=None):
-            alias = alias or column_name
-            if column_name.lower() in available_columns:
-                return column_name
-            return f"{fallback_sql} AS {alias}"
+    def select_column(available_columns, column_name, fallback_sql, alias=None):
+        alias = alias or column_name
+        if column_name.lower() in available_columns:
+            return column_name
+        return f"{fallback_sql} AS {alias}"
+
+    def row_timestamp(value):
+        return value.strftime("%Y-%m-%d %H:%M:%S") if hasattr(value, "strftime") else str(value or "")
+
+    try:
+        available_columns = table_columns("CowrieLogs")
 
         select_fields = [
-            select_column("LogID", "NULL"),
-            select_column("EventTime", "NULL"),
-            select_column("SrcIP", "''"),
-            select_column("DestPort", "22"),
-            select_column("CommandInput", "''"),
-            select_column("RiskScore", "0"),
-            select_column("RiskLevel", "'LOW'"),
-            select_column("EventID", "''"),
-            select_column("AttackType", "''"),
-            select_column("SessionID", "''"),
-            select_column("Country", "'Unknown'"),
-            select_column("CountryCode", "''"),
-            select_column("Region", "''"),
-            select_column("City", "''"),
-            select_column("Latitude", "NULL"),
-            select_column("Longitude", "NULL"),
-            select_column("GeoLabel", "''"),
+            select_column(available_columns, "LogID", "NULL"),
+            select_column(available_columns, "EventTime", "NULL"),
+            select_column(available_columns, "SrcIP", "''"),
+            select_column(available_columns, "DestPort", "22"),
+            select_column(available_columns, "CommandInput", "''"),
+            select_column(available_columns, "RiskScore", "0"),
+            select_column(available_columns, "RiskLevel", "'LOW'"),
+            select_column(available_columns, "EventID", "''"),
+            select_column(available_columns, "AttackType", "''"),
+            select_column(available_columns, "SessionID", "''"),
+            select_column(available_columns, "Country", "'Unknown'"),
+            select_column(available_columns, "CountryCode", "''"),
+            select_column(available_columns, "Region", "''"),
+            select_column(available_columns, "City", "''"),
+            select_column(available_columns, "Latitude", "NULL"),
+            select_column(available_columns, "Longitude", "NULL"),
+            select_column(available_columns, "GeoLabel", "''"),
         ]
         order_fields = []
         if "eventtime" in available_columns:
@@ -4772,43 +5727,119 @@ def get_live_attacks():
             FROM dbo.CowrieLogs
             ORDER BY {order_clause}
         """)
-        rows = cursor.fetchall()
+        for row in cursor.fetchall():
+            attack_type = row.AttackType or infer_attack_type(row.EventID, row.CommandInput, row.RiskLevel)
+            city = row.City or ""
+            country = row.Country or "Unknown"
+            location = row.GeoLabel or ", ".join(part for part in [city, country] if part) or "Unknown"
+            event_time = row.EventTime
+            attacks.append({
+                "_event_time": event_time,
+                "log_id": f"cowrie-{row.LogID}" if row.LogID is not None else "",
+                "timestamp": row_timestamp(event_time),
+                "src_ip": normalize_ip(row.SrcIP) or (row.SrcIP or ""),
+                "city": city or country,
+                "country": country,
+                "country_code": row.CountryCode or "",
+                "region": row.Region or "",
+                "location": location,
+                "target_port": row.DestPort or 22,
+                "dest_port": row.DestPort or 22,
+                "attack_type": attack_type,
+                "risk_score": row.RiskScore or 0,
+                "risk_level": row.RiskLevel or "LOW",
+                "eventid": row.EventID or "",
+                "payload": row.CommandInput or row.EventID or "",
+                "session_id": row.SessionID or "",
+                "latitude": row.Latitude,
+                "longitude": row.Longitude,
+                "lat": row.Latitude,
+                "lon": row.Longitude,
+                "source": "SSH",
+            })
+
+        web_columns = table_columns("WebHoneypotLogs")
+        if web_columns:
+            web_select_fields = [
+                select_column(web_columns, "LogID", "NULL"),
+                select_column(web_columns, "EventTime", "NULL"),
+                select_column(web_columns, "SrcIP", "''"),
+                select_column(web_columns, "Method", "''"),
+                select_column(web_columns, "Path", "''"),
+                select_column(web_columns, "Payload", "''"),
+                select_column(web_columns, "RiskScore", "0"),
+                select_column(web_columns, "RiskLevel", "'LOW'"),
+                select_column(web_columns, "AttackType", "''"),
+                select_column(web_columns, "SessionID", "''"),
+                select_column(web_columns, "Country", "'Unknown'"),
+                select_column(web_columns, "CountryCode", "''"),
+                select_column(web_columns, "Region", "''"),
+                select_column(web_columns, "City", "''"),
+                select_column(web_columns, "Latitude", "NULL"),
+                select_column(web_columns, "Longitude", "NULL"),
+                select_column(web_columns, "GeoLabel", "''"),
+            ]
+            web_order_fields = []
+            if "eventtime" in web_columns:
+                web_order_fields.append("EventTime DESC")
+            if "logid" in web_columns:
+                web_order_fields.append("LogID DESC")
+            web_order_clause = ", ".join(web_order_fields) or "1"
+
+            cursor.execute(f"""
+                SELECT TOP 20
+                    {", ".join(web_select_fields)}
+                FROM dbo.WebHoneypotLogs
+                ORDER BY {web_order_clause}
+            """)
+            for row in cursor.fetchall():
+                city = row.City or ""
+                country = row.Country or "Unknown"
+                path = row.Path or ""
+                method = row.Method or ""
+                payload = row.Payload or path or method
+                location = row.GeoLabel or ", ".join(part for part in [city, country] if part) or "Unknown"
+                event_time = row.EventTime
+                attacks.append({
+                    "_event_time": event_time,
+                    "log_id": f"web-{row.LogID}" if row.LogID is not None else "",
+                    "timestamp": row_timestamp(event_time),
+                    "src_ip": normalize_ip(row.SrcIP) or (row.SrcIP or ""),
+                    "city": city or country,
+                    "country": country,
+                    "country_code": row.CountryCode or "",
+                    "region": row.Region or "",
+                    "location": location,
+                    "target_port": 80,
+                    "dest_port": 80,
+                    "attack_type": row.AttackType or "Web Request",
+                    "risk_score": row.RiskScore or 0,
+                    "risk_level": row.RiskLevel or "LOW",
+                    "eventid": path,
+                    "payload": payload,
+                    "session_id": row.SessionID or "",
+                    "latitude": row.Latitude,
+                    "longitude": row.Longitude,
+                    "lat": row.Latitude,
+                    "lon": row.Longitude,
+                    "source": "WEB",
+                })
     finally:
         cursor.close()
         conn.close()
 
-    attacks = []
-    for row in rows:
-        attack_type = row.AttackType or infer_attack_type(row.EventID, row.CommandInput, row.RiskLevel)
-        city = row.City or ""
-        country = row.Country or "Unknown"
-        location = row.GeoLabel or ", ".join(part for part in [city, country] if part) or "Unknown"
-        event_time = row.EventTime
-        timestamp = event_time.strftime("%Y-%m-%d %H:%M:%S") if hasattr(event_time, "strftime") else str(event_time or "")
-        attacks.append({
-            "log_id": f"cowrie-{row.LogID}" if row.LogID is not None else "",
-            "timestamp": timestamp,
-            "src_ip": normalize_ip(row.SrcIP) or (row.SrcIP or ""),
-            "city": city or country,
-            "country": country,
-            "country_code": row.CountryCode or "",
-            "region": row.Region or "",
-            "location": location,
-            "target_port": row.DestPort or 22,
-            "dest_port": row.DestPort or 22,
-            "attack_type": attack_type,
-            "risk_score": row.RiskScore or 0,
-            "risk_level": row.RiskLevel or "LOW",
-            "eventid": row.EventID or "",
-            "payload": row.CommandInput or row.EventID or "",
-            "session_id": row.SessionID or "",
-            "latitude": row.Latitude,
-            "longitude": row.Longitude,
-            "lat": row.Latitude,
-            "lon": row.Longitude,
-        })
+    attacks.sort(
+        key=lambda attack: (
+            attack.get("_event_time") is not None,
+            attack.get("_event_time") or datetime.min,
+            attack.get("log_id") or "",
+        ),
+        reverse=True,
+    )
+    for attack in attacks:
+        attack.pop("_event_time", None)
 
-    return jsonify(attacks)
+    return jsonify(attacks[:20])
 
 @app.route("/geo")
 def geo_view():
@@ -4895,8 +5926,10 @@ def get_map_data():
         available_columns = {str(row.COLUMN_NAME).lower(): str(row.COLUMN_NAME) for row in cursor.fetchall()}
         lat_column = available_columns.get("latitude") or available_columns.get("lat")
         lon_column = available_columns.get("longitude") or available_columns.get("long")
+        country_column = available_columns.get("country")
+        country_code_column = available_columns.get("countrycode")
 
-        if not lat_column or not lon_column:
+        if not country_column and (not lat_column or not lon_column):
             return jsonify({
                 "target": {"name": "Malaysia", "Lat": 3.1390, "Long": 101.6869},
                 "attacks": [],
@@ -4914,21 +5947,29 @@ def get_map_data():
         if "logid" in available_columns:
             order_fields.append(f"{available_columns['logid']} DESC")
         order_clause = ", ".join(order_fields) or "1"
-
+        aggregate_order_fields = []
+        if "eventtime" in available_columns:
+            aggregate_order_fields.append(f"MAX({available_columns['eventtime']}) DESC")
+        if "logid" in available_columns:
+            aggregate_order_fields.append(f"MAX({available_columns['logid']}) DESC")
+        aggregate_order_clause = ", ".join(aggregate_order_fields) or "COUNT(*) DESC"
         cursor.execute(f"""
-            SELECT TOP 50
-                {select_column("LogID", "NULL", "LogID")},
-                {select_column("EventTime", "NULL", "EventTime")},
-                {select_column("SrcIP", "''", "SrcIP")},
-                {lat_column} AS Lat,
-                {lon_column} AS [Long],
-                {select_column("RiskScore", "0", "RiskScore")},
+            SELECT
+                MAX({select_column("LogID", "NULL", "LogID").split(" AS ")[0]}) AS LogID,
+                MAX({select_column("EventTime", "NULL", "EventTime").split(" AS ")[0]}) AS EventTime,
+                COUNT(*) AS EventCount,
+                COUNT(DISTINCT {select_column("SrcIP", "''", "SrcIP").split(" AS ")[0]}) AS SourceCount,
+                MAX({select_column("RiskScore", "0", "RiskScore").split(" AS ")[0]}) AS RiskScore,
                 {select_column("Country", "'Unknown'", "Country")},
-                {select_column("GeoLabel", "''", "Location")}
+                {select_column("CountryCode", "''", "CountryCode")},
+                MAX({lat_column or "NULL"}) AS Lat,
+                MAX({lon_column or "NULL"}) AS [Long],
+                MAX({select_column("GeoLabel", "''", "Location").split(" AS ")[0]}) AS Location
             FROM dbo.CowrieLogs
-            WHERE {lat_column} IS NOT NULL
-              AND {lon_column} IS NOT NULL
-            ORDER BY {order_clause}
+            GROUP BY
+                {select_column("Country", "'Unknown'", "Country").split(" AS ")[0]},
+                {select_column("CountryCode", "''", "CountryCode").split(" AS ")[0]}
+            ORDER BY {aggregate_order_clause}
         """)
         columns = [column[0] for column in cursor.description]
         rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
@@ -4938,23 +5979,44 @@ def get_map_data():
 
     attacks = []
     for row in rows:
+        src_ip = f"{row.get('SourceCount') or 0} source IPs"
+        static_geo = profile_to_geo(STATIC_IP_GEO[src_ip]) if src_ip in STATIC_IP_GEO else None
+        country_geo = get_country_map_point(row.get("Country"), row.get("CountryCode"))
+        map_geo = country_geo or static_geo
+        raw_country = (row.get("Country") or "").strip()
+        raw_country_code = (row.get("CountryCode") or "").strip()
+        has_country = raw_country and raw_country not in {"Unknown", "Lab / Internal", "External"}
+        lat = None
+        lon = None
         try:
-            lat = float(row.get("Lat"))
-            lon = float(row.get("Long"))
+            lat_value = (map_geo or {}).get("latitude") if map_geo else row.get("Lat")
+            lon_value = (map_geo or {}).get("longitude") if map_geo else row.get("Long")
+            if lat_value is not None and lon_value is not None:
+                lat = float(lat_value)
+                lon = float(lon_value)
         except (TypeError, ValueError):
+            lat = None
+            lon = None
+        if lat is not None and lon is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
             continue
-        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        if lat is None and lon is None and not has_country:
             continue
         event_time = row.get("EventTime")
         attacks.append({
             "LogID": row.get("LogID"),
             "EventTime": event_time.strftime("%Y-%m-%d %H:%M:%S") if hasattr(event_time, "strftime") else str(event_time or ""),
-            "SrcIP": normalize_ip(row.get("SrcIP")) or row.get("SrcIP") or "Unknown",
+            "SrcIP": src_ip,
             "Lat": lat,
             "Long": lon,
             "RiskScore": row.get("RiskScore") or 0,
-            "Country": row.get("Country") or "Unknown",
-            "Location": row.get("Location") or row.get("Country") or "Unknown",
+            "EventCount": row.get("EventCount") or 0,
+            "SourceCount": row.get("SourceCount") or 0,
+            "CountryCode": (map_geo or {}).get("country_code") or raw_country_code,
+            "Country": (map_geo or {}).get("country") or row.get("Country") or "Unknown",
+            "Location": (
+                f"{(map_geo or {}).get('city')}, {(map_geo or {}).get('country')}"
+                if map_geo else row.get("Location") or row.get("Country") or "Unknown"
+            ),
         })
 
     return jsonify({

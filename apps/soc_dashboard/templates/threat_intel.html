@@ -6,12 +6,19 @@
         display: grid;
         gap: 18px;
     }
+    .lookup-card {
+        width: 100%;
+        max-width: none;
+        height: auto;
+    }
     .lookup-result {
         background: #0a1020;
         border: 1px solid rgba(255,255,255,0.08);
         border-radius: 14px;
         padding: 14px;
-        min-height: 220px;
+        min-height: 180px;
+        max-height: 520px;
+        overflow: auto;
         color: #dbe7f3;
         font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
         white-space: pre-wrap;
@@ -35,210 +42,68 @@
     .lookup-chip:hover {
         background: rgba(59,130,246,0.18);
     }
+    .manual-ti-form {
+        display: grid;
+        grid-template-columns: minmax(240px, 1fr) minmax(190px, 280px);
+        gap: 14px;
+        align-items: end;
+    }
+    @media (max-width: 768px) {
+        .manual-ti-form {
+            grid-template-columns: 1fr;
+        }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="card-custom metric-card metric-total">
-            <div class="metric-label">Known Malicious</div>
-            <div class="metric-value">{{ stats.known_malicious }}</div>
-            <div class="metric-note">Events with AbuseIPDB confidence of 50 or higher.</div>
-        </div>
+<div class="card-custom lookup-card">
+    <div class="section-title">
+        <span>Manual Threat Intel Lookup</span>
     </div>
-    <div class="col-md-4">
-        <div class="card-custom metric-card metric-critical">
-            <div class="metric-label">Critical Events</div>
-            <div class="metric-value">{{ stats.critical }}</div>
-            <div class="metric-note">Priority incidents from enriched hostile infrastructure.</div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card-custom metric-card metric-unique">
-            <div class="metric-label">Unique Attackers</div>
-            <div class="metric-value">{{ stats.unique_attackers }}</div>
-            <div class="metric-note">Distinct IPs seen in the selected threat-intel window.</div>
-        </div>
-    </div>
-</div>
-
-<div class="row g-3 mb-4">
-    <div class="col-lg-7">
-        <div class="card-custom">
-            <div class="section-title">
-                <span>Manual Threat Intel Lookup</span>
-                <span class="section-note">Analyst-triggered only, with local-IP bypass and 5-minute cache</span>
+    <div class="lookup-shell">
+        <form id="manual-ti-form" class="manual-ti-form">
+            <div>
+                <label for="manual-ti-ip" class="form-label">IP Address</label>
+                <input id="manual-ti-ip" class="form-control" placeholder="8.8.8.8" autocomplete="off">
             </div>
-            <div class="lookup-shell">
-                <form id="manual-ti-form" class="row g-3 align-items-end">
-                    <div class="col-md-8">
-                        <label for="manual-ti-ip" class="form-label">IP Address</label>
-                        <input id="manual-ti-ip" class="form-control" list="candidate-ip-list" placeholder="8.8.8.8">
-                        <datalist id="candidate-ip-list">
-                            {% for item in candidate_ips %}
-                            <option value="{{ item.ip }}">{{ item.source }} - {{ item.attack_type }}</option>
-                            {% endfor %}
-                        </datalist>
-                    </div>
-                    <div class="col-md-4 d-grid">
-                        <button id="manual-ti-submit" class="btn btn-primary" type="submit">Run Manual Check</button>
-                    </div>
-                </form>
-                <div class="lookup-chip-row">
-                    <button type="button" class="lookup-chip" data-ip="8.8.8.8">Demo: 8.8.8.8</button>
-                    {% for item in candidate_ips[:6] %}
-                    <button type="button" class="lookup-chip" data-ip="{{ item.ip }}">{{ item.ip }} · {{ item.source }}</button>
-                    {% endfor %}
-                </div>
-                <div class="small-muted" id="manual-ti-meta">No lookup yet. Use this panel when you want analyst-side enrichment without changing honeypot behavior.</div>
-                <div id="manual-ti-result" class="lookup-result">{
+            <div class="d-grid">
+                <button id="manual-ti-submit" class="btn btn-primary" type="submit">Run Manual Check</button>
+            </div>
+        </form>
+        <div class="lookup-chip-row">
+            <button type="button" class="lookup-chip" data-ip="8.8.8.8">Demo: 8.8.8.8</button>
+            <button type="button" class="lookup-chip" data-ip="1.1.1.1">Demo: 1.1.1.1</button>
+        </div>
+        <div id="manual-ti-result" class="lookup-result">{
   "status": "idle",
-  "message": "Run a manual lookup to enrich an attacker IP."
+  "message": "Run a manual lookup to enrich an IP address."
 }</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card-custom">
-            <div class="section-title">
-                <span>Abuse Confidence Distribution</span>
-                <span class="section-note">Reputation prioritization bands</span>
-            </div>
-            <div class="chart-wrap"><canvas id="tiConfidenceChart"></canvas></div>
-        </div>
-    </div>
-    <div class="col-lg-5">
-        <div class="card-custom">
-            <div class="section-title">
-                <span>Top Malicious ISPs</span>
-                <span class="section-note">Most common hostile providers</span>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-dark table-hover align-middle">
-                    <thead>
-                    <tr>
-                        <th>ISP</th>
-                        <th>Count</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for item in top_isps %}
-                    <tr>
-                        <td>{{ item.label }}</td>
-                        <td>{{ item.count }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="row g-3">
-    <div class="col-lg-8">
-        <div class="card-custom">
-            <div class="section-title">
-                <span>Prioritized Malicious IPs</span>
-                <span class="section-note">Sorted by confidence and report volume</span>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-dark table-hover align-middle">
-                    <thead>
-                    <tr>
-                        <th>IP</th>
-                        <th>Source</th>
-                        <th>Attack Type</th>
-                        <th>OWASP</th>
-                        <th>Confidence</th>
-                        <th>Total Reports</th>
-                        <th>ISP</th>
-                        <th>Country</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for a in malicious_ips %}
-                    <tr>
-                        <td>{{ a.src_ip }}</td>
-                        <td>
-                            {% if a.source == 'SSH' %}
-                                <span class="source-badge source-ssh">SSH</span>
-                            {% else %}
-                                <span class="source-badge source-web">WEB</span>
-                            {% endif %}
-                        </td>
-                        <td><span class="attack-type-badge">{{ a.attack_type }}</span></td>
-                        <td><span class="owasp-badge">{{ a.owasp_top10 }}</span></td>
-                        <td>{{ a.ti_abuse_confidence }}</td>
-                        <td>{{ a.ti_total_reports }}</td>
-                        <td>{{ a.ti_isp or 'Unknown' }}</td>
-                        <td>{{ a.ti_country_name or a.country }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-4">
-        <div class="card-custom">
-            <div class="section-title">
-                <span>Top TI Countries</span>
-                <span class="section-note">Where the known malicious IPs resolve</span>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-dark table-hover align-middle">
-                    <thead>
-                    <tr>
-                        <th>Country</th>
-                        <th>Count</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for item in top_ti_countries %}
-                    <tr>
-                        <td>{{ item.label }}</td>
-                        <td>{{ item.count }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
     </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script id="ti-charts" type="application/json">{{ charts|tojson }}</script>
 <script>
-    const tiCharts = JSON.parse(document.getElementById('ti-charts').textContent);
     const manualTiForm = document.getElementById('manual-ti-form');
     const manualTiInput = document.getElementById('manual-ti-ip');
     const manualTiResult = document.getElementById('manual-ti-result');
-    const manualTiMeta = document.getElementById('manual-ti-meta');
     const manualTiSubmit = document.getElementById('manual-ti-submit');
 
     function renderManualThreatIntel(data) {
         manualTiResult.textContent = JSON.stringify(data, null, 2);
-
-        if (data.status === 'Internal') {
-            manualTiMeta.textContent = 'Internal IP bypassed without any external call.';
-            return;
-        }
-
-        if (data.cached) {
-            manualTiMeta.textContent = 'Result served from the 5-minute SOC cache.';
-            return;
-        }
-
-        manualTiMeta.textContent = 'Fresh analyst-triggered lookup completed.';
     }
 
     async function runManualThreatIntel(ip) {
+        if (!ip) {
+            renderManualThreatIntel({
+                status: 'error',
+                message: 'Enter an IP address before running a lookup.'
+            });
+            return;
+        }
+
         manualTiSubmit.disabled = true;
-        manualTiMeta.textContent = 'Running analyst-triggered lookup...';
 
         try {
             const response = await fetch('/api/threat-intel/check', {
@@ -255,7 +120,6 @@
                 status: 'error',
                 message: error.message || 'Lookup failed.'
             });
-            manualTiMeta.textContent = 'Request failed.';
         } finally {
             manualTiSubmit.disabled = false;
         }
@@ -271,28 +135,6 @@
             manualTiInput.value = button.dataset.ip;
             runManualThreatIntel(button.dataset.ip);
         });
-    });
-
-    new Chart(document.getElementById('tiConfidenceChart'), {
-        type: 'bar',
-        data: {
-            labels: tiCharts.ti_confidence_labels || [],
-            datasets: [{
-                label: 'Events',
-                data: tiCharts.ti_confidence_values || [],
-                backgroundColor: ['#38bdf8', '#14b8a6', '#f59e0b', '#64748b'],
-                borderRadius: 8
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { labels: { color: '#c9d1d9' } } },
-            scales: {
-                x: { ticks: { color: '#c9d1d9' } },
-                y: { ticks: { color: '#c9d1d9' }, beginAtZero: true }
-            }
-        }
     });
 </script>
 {% endblock %}

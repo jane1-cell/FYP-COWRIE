@@ -1,14 +1,8 @@
 import pyodbc
 from datetime import datetime
+from services.sql_config import SENTINELLOGS_CONN_STR
 
-CONN_STR = (
-    "DRIVER={ODBC Driver 17 for SQL Server};"
-    "SERVER=192.168.220.1,1433;"
-    "DATABASE=SentinelLogs;"
-    "UID=Cowrie;"
-    "PWD=Cowrie123!;"
-    "TrustServerCertificate=yes;"
-)
+CONN_STR = SENTINELLOGS_CONN_STR
 
 def save_to_database(row):
     try:
@@ -25,6 +19,7 @@ def save_to_database(row):
         cursor.execute("""
             INSERT INTO dbo.CowrieLogs 
             (EventTime, EventID, SrcIP, CommandInput, RiskScore, RiskLevel, AttackType, AttackCategory)
+            OUTPUT INSERTED.LogID
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             event_time, # Use the fixed time
@@ -36,10 +31,13 @@ def save_to_database(row):
             row.get("AttackType"),
             row.get("AttackCategory")
         ))
+        inserted = cursor.fetchone()
         
         conn.commit()
         cursor.close()
         conn.close()
         print(f"[+] DB Sync: {row.get('AttackType')} logged at {event_time}")
+        return inserted[0] if inserted else None
     except Exception as e:
         print(f"[-] Database Error: {e}")
+        return None

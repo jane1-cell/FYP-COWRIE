@@ -3,16 +3,9 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta
 
 import pyodbc
+from services.sql_config import SENTINELLOGS_CONN_STR
 
-
-CONN_STR = (
-    "DRIVER={ODBC Driver 17 for SQL Server};"
-    "SERVER=192.168.220.1,1433;"
-    "DATABASE=SentinelLogs;"
-    "UID=Cowrie;"
-    "PWD=Cowrie123!;"
-    "TrustServerCertificate=yes;"
-)
+CONN_STR = SENTINELLOGS_CONN_STR
 
 AUTH_ENDPOINTS = {"/login", "/admin", "/admin/login"}
 COMMON_DICTIONARY_USERNAMES = {"root", "admin", "user"}
