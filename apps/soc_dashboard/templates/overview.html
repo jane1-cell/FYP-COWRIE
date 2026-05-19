@@ -8,6 +8,100 @@
     .compact-card .table-responsive {
         max-height: 240px;
     }
+    .chart-wrap canvas {
+        cursor: pointer;
+    }
+    .chart-detail-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.7);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 1100;
+        padding: 18px;
+    }
+    .chart-detail-modal-backdrop.active {
+        display: flex;
+    }
+    .chart-detail-modal {
+        width: min(960px, 100%);
+        max-height: min(80vh, 100%);
+        overflow: hidden;
+        border-radius: 20px;
+        background: linear-gradient(180deg, rgba(19,29,43,0.98), rgba(24,35,52,0.95));
+        border: 1px solid rgba(255,255,255,0.08);
+        box-shadow: 0 30px 70px rgba(0,0,0,0.42);
+        display: flex;
+        flex-direction: column;
+    }
+    .chart-detail-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 18px 22px;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .chart-detail-title {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #e8f7ff;
+    }
+    .chart-detail-close {
+        background: transparent;
+        border: none;
+        color: var(--text);
+        font-size: 1.6rem;
+        cursor: pointer;
+        line-height: 1;
+        padding: 0;
+    }
+    .chart-detail-note {
+        color: #8da8b8;
+        font-size: 0.9rem;
+    }
+    .chart-detail-summary {
+        color: #8dffff;
+        font-family: Consolas, Monaco, monospace;
+        font-size: 0.88rem;
+        padding: 0 22px 12px;
+    }
+    .chart-detail-body {
+        overflow-y: auto;
+        padding: 0 22px 22px;
+        display: grid;
+        gap: 14px;
+        max-height: calc(80vh - 160px);
+    }
+    .chart-detail-card {
+        background: rgba(255,255,255,0.03);
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 16px;
+        padding: 16px;
+        display: grid;
+        gap: 12px;
+    }
+    .chart-detail-card strong {
+        display: block;
+        color: #ffffff;
+        margin-bottom: 8px;
+    }
+    .chart-detail-field {
+        color: #c8d2e0;
+        font-size: 0.92rem;
+    }
+    .chart-detail-field span {
+        color: #e8f7ff;
+    }
+    .chart-log-payload {
+        color: #dcecff;
+        display: inline-block;
+        max-width: 420px;
+        white-space: normal;
+        word-break: break-word;
+    }
 </style>
 <div class="row g-3 mb-4">
     <div class="col-md-3">
@@ -77,6 +171,20 @@
             </div>
             <div class="chart-wrap"><canvas id="attackTypeChart"></canvas></div>
         </div>
+    </div>
+</div>
+
+<div class="chart-detail-modal-backdrop" id="chartDetailBackdrop" aria-hidden="true">
+    <div class="chart-detail-modal" role="dialog" aria-modal="true" aria-labelledby="chartDetailTitle">
+        <div class="chart-detail-header">
+            <div>
+                <h3 class="chart-detail-title" id="chartDetailTitle">Chart Selection Details</h3>
+                <div class="section-note chart-detail-note" id="chartDetailNote">Click a chart segment to inspect matching logs</div>
+            </div>
+            <button class="chart-detail-close" type="button" id="chartDetailClose" aria-label="Close">&times;</button>
+        </div>
+        <div class="chart-detail-summary" id="chartDetailSummary"></div>
+        <div class="chart-detail-body" id="chartDetailBody"></div>
     </div>
 </div>
 
@@ -171,6 +279,13 @@
 <script id="overview-charts" type="application/json">{{ charts|tojson }}</script>
 <script>
     const overviewCharts = JSON.parse(document.getElementById('overview-charts').textContent);
+    const chartDetailUrl = "{{ url_for('api_chart_details') }}";
+    const chartDetailBackdrop = document.getElementById('chartDetailBackdrop');
+    const chartDetailClose = document.getElementById('chartDetailClose');
+    const chartDetailTitle = document.getElementById('chartDetailTitle');
+    const chartDetailNote = document.getElementById('chartDetailNote');
+    const chartDetailSummary = document.getElementById('chartDetailSummary');
+    const chartDetailBody = document.getElementById('chartDetailBody');
     const sideLegend = {
         position: 'right',
         align: 'center',
@@ -183,15 +298,102 @@
         }
     };
 
+    const escapeHtml = (value) => String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+
+    const chartTitleMap = {
+        risk: 'Risk Distribution',
+        owasp: 'OWASP Top 10 Distribution',
+        attack_type: 'Attack Type Distribution',
+        timeline: 'Attack Timeline'
+    };
+
+    const renderChartDetails = (chartType, value, events) => {
+        chartDetailBackdrop.classList.add('active');
+        chartDetailTitle.textContent = `${chartTitleMap[chartType] || 'Chart'}: ${value}`;
+        chartDetailNote.textContent = 'Matching logs from the active dashboard filters';
+        chartDetailSummary.textContent = `${events.length} matching event${events.length === 1 ? '' : 's'} shown`;
+        if (!events.length) {
+            chartDetailBody.innerHTML = '<div class="text-center text-muted py-4">No matching logs found for this chart segment.</div>';
+            return;
+        }
+        chartDetailBody.innerHTML = events.map((event) => `
+            <div class="chart-detail-card">
+                <div>
+                    <strong>${escapeHtml(event.attack_type || 'Unknown')}</strong>
+                    <div class="chart-detail-field">Time: <span>${escapeHtml(event.timestamp)}</span></div>
+                    <div class="chart-detail-field">Source: <span>${escapeHtml(event.source)}</span></div>
+                    <div class="chart-detail-field">IP: <span>${escapeHtml(event.src_ip)}</span></div>
+                    <div class="chart-detail-field">OWASP: <span>${escapeHtml(event.owasp_top10)}</span></div>
+                    <div class="chart-detail-field">Payload: <span class="chart-log-payload">${escapeHtml(event.payload || event.eventid || event.method || '—')}</span></div>
+                </div>
+                <div style="display:flex; flex-direction:column; justify-content:space-between; gap:10px; min-width:140px;">
+                    <div class="chart-detail-field">Risk: <span>${escapeHtml(event.risk_level)} ${escapeHtml(event.risk_score)}/100</span></div>
+                    <div class="chart-detail-field">Severity: <span class="badge badge-${escapeHtml(String(event.risk_level || 'low').toLowerCase())}">${escapeHtml(event.risk_level)}</span></div>
+                </div>
+            </div>
+        `).join('');
+    };
+    const closeChartDetail = () => {
+        chartDetailBackdrop.classList.remove('active');
+    };
+    chartDetailClose.addEventListener('click', closeChartDetail);
+    chartDetailBackdrop.addEventListener('click', (event) => {
+        if (event.target === chartDetailBackdrop) closeChartDetail();
+    });
+
+    const loadChartDetails = async (chartType, value) => {
+        if (!value) {
+            return;
+        }
+        chartDetailBackdrop.classList.add('active');
+        chartDetailTitle.textContent = `${chartTitleMap[chartType] || 'Chart'}: ${value}`;
+        chartDetailSummary.textContent = 'Loading matching logs...';
+        chartDetailBody.innerHTML = '';
+        const params = new URLSearchParams(window.location.search);
+        params.set('chart', chartType);
+        params.set('value', value);
+        try {
+            const response = await fetch(`${chartDetailUrl}?${params.toString()}`, {
+                headers: { Accept: 'application/json' },
+                cache: 'no-store'
+            });
+            const payload = await response.json();
+            if (!response.ok || payload.status !== 'ok') {
+                throw new Error(payload.message || 'Could not load chart details.');
+            }
+            renderChartDetails(chartType, value, payload.events || []);
+        } catch (error) {
+            chartDetailSummary.textContent = `Error: ${error.message}`;
+            chartDetailBody.innerHTML = '';
+        }
+    };
+
+    const attachChartClick = (chart, chartType, labels) => {
+        chart.canvas.addEventListener('click', (event) => {
+            const points = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, true);
+            if (!points.length) {
+                return;
+            }
+            const index = points[0].index;
+            loadChartDetails(chartType, labels[index]);
+        });
+    };
+
     function buildDoughnut(id, labels, values, colors) {
-        new Chart(document.getElementById(id), {
+        const chart = new Chart(document.getElementById(id), {
             type: 'doughnut',
             data: { labels: labels || [], datasets: [{ data: values || [], backgroundColor: colors }] },
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: sideLegend } }
         });
+        return chart;
     }
 
-    new Chart(document.getElementById('timelineChart'), {
+    const timelineChart = new Chart(document.getElementById('timelineChart'), {
         type: 'line',
         data: {
             labels: overviewCharts.timeline_labels || [],
@@ -215,8 +417,13 @@
         }
     });
 
-    buildDoughnut('riskChart', overviewCharts.risk_labels, overviewCharts.risk_values, ['#dc3545', '#fd7e14', '#ffc107', '#198754']);
-    buildDoughnut('owaspChart', overviewCharts.owasp_labels, overviewCharts.owasp_values, ['#38bdf8', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6', '#64748b']);
-    buildDoughnut('attackTypeChart', overviewCharts.attack_type_labels, overviewCharts.attack_type_values, ['#20c997', '#0d6efd', '#fd7e14', '#dc3545', '#6f42c1', '#ffc107', '#198754']);
+    const riskChart = buildDoughnut('riskChart', overviewCharts.risk_labels, overviewCharts.risk_values, ['#7f1d1d', '#dc3545', '#fd7e14', '#ffc107', '#198754']);
+    const owaspChart = buildDoughnut('owaspChart', overviewCharts.owasp_labels, overviewCharts.owasp_values, ['#38bdf8', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6', '#64748b']);
+    const attackTypeChart = buildDoughnut('attackTypeChart', overviewCharts.attack_type_labels, overviewCharts.attack_type_values, ['#20c997', '#0d6efd', '#fd7e14', '#dc3545', '#6f42c1', '#ffc107', '#198754']);
+
+    attachChartClick(timelineChart, 'timeline', overviewCharts.timeline_labels || []);
+    attachChartClick(riskChart, 'risk', overviewCharts.risk_labels || []);
+    attachChartClick(owaspChart, 'owasp', overviewCharts.owasp_labels || []);
+    attachChartClick(attackTypeChart, 'attack_type', overviewCharts.attack_type_labels || []);
 </script>
 {% endblock %}

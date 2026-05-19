@@ -1,0 +1,378 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Daily Security Report</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@2.9.4/dist/Chart.min.js"></script>
+    <style>
+        :root {
+            --ink: #152033;
+            --muted: #607084;
+            --soft: #eef3f8;
+            --panel: #ffffff;
+            --line: #d9e2ec;
+            --navy: #12345a;
+            --cyan: #168aad;
+            --green: #2f9e72;
+            --amber: #c98a12;
+            --red: #d64550;
+            --white: #ffffff;
+        }
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body {
+            margin: 0;
+            background: var(--soft);
+            color: var(--ink);
+            font-family: Inter, Segoe UI, Arial, sans-serif;
+            font-size: 14px;
+        }
+        .report {
+            max-width: 1180px;
+            margin: 0 auto;
+            padding: 30px 24px 46px;
+        }
+        .hero {
+            border-radius: 8px;
+            color: var(--white);
+            padding: 34px;
+            background: linear-gradient(135deg, #12345a 0%, #176b87 58%, #2f9e72 100%);
+            box-shadow: 0 18px 44px rgba(18, 52, 90, 0.18);
+        }
+        .eyebrow { color: #d9f7ff; letter-spacing: 0.13em; text-transform: uppercase; font-size: 12px; font-weight: 800; }
+        h1 { margin: 10px 0 8px; font-size: 34px; line-height: 1.12; letter-spacing: 0; }
+        .hero .subtitle { color: #eafcff; max-width: 760px; }
+        .hero-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 22px;
+        }
+        .meta-chip {
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 999px;
+            color: var(--white);
+            font-size: 12px;
+            font-weight: 800;
+            padding: 8px 12px;
+        }
+        .subtitle { margin: 0; color: var(--muted); line-height: 1.6; }
+        .grid { display: grid; gap: 18px; }
+        .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 22px 0; }
+        .three-col { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .card {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--panel);
+            padding: 22px;
+            box-shadow: 0 12px 30px rgba(18, 52, 90, 0.08);
+        }
+        .metrics .card { border-top: 4px solid var(--cyan); }
+        .metrics .card:nth-child(2) { border-top-color: var(--green); }
+        .metrics .card:nth-child(3) { border-top-color: var(--amber); }
+        .metrics .card:nth-child(4) { border-top-color: var(--red); }
+        .metric-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 800; }
+        .metric-value { margin-top: 10px; font-size: 34px; font-weight: 850; color: var(--navy); line-height: 1; }
+        .metric-note { margin-top: 9px; color: var(--muted); font-size: 13px; }
+        .two-col { grid-template-columns: 1.25fr 0.75fr; }
+        h2 {
+            border-left: 4px solid var(--cyan);
+            color: var(--navy);
+            font-size: 17px;
+            letter-spacing: 0.02em;
+            line-height: 1.2;
+            margin: 0 0 16px;
+            padding-left: 10px;
+            text-transform: uppercase;
+        }
+        canvas { width: 100% !important; max-height: 300px; }
+        table { width: 100%; border-collapse: collapse; color: var(--ink); }
+        th, td { padding: 11px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+        th { background: #f4f7fb; color: var(--navy); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+        td { vertical-align: top; word-break: break-word; }
+        tbody tr:nth-child(even) { background: #f8fafc; }
+        ul { margin: 0; padding-left: 20px; color: var(--ink); line-height: 1.65; }
+        li + li { margin-top: 8px; }
+        .case-event {
+            display: grid;
+            grid-template-columns: 86px 1fr 240px;
+            gap: 12px;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--line);
+            align-items: start;
+        }
+        .time { color: var(--cyan); font-family: Consolas, monospace; font-weight: 800; }
+        .command { background: #f4f7fb; border: 1px solid var(--line); border-radius: 6px; color: #26384f; font-family: Consolas, monospace; padding: 8px; word-break: break-word; }
+        .pill { display: inline-block; padding: 5px 9px; border-radius: 999px; background: #e9f6fb; border: 1px solid #bfe5ef; color: var(--navy); font-size: 12px; font-weight: 800; }
+        .empty { color: var(--muted); padding: 18px 0; }
+        .footer { margin-top: 24px; color: var(--muted); font-size: 12px; text-align: center; }
+        @media (max-width: 900px) {
+            .metrics, .two-col, .three-col { grid-template-columns: 1fr; }
+            .hero { padding: 26px; }
+            .case-event { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <main class="report">
+        <section class="hero">
+            <div>
+                <div class="eyebrow">Executive Threat Briefing</div>
+                <h1>Daily Security Report</h1>
+                <p class="subtitle">Cowrie honeypot activity summary for May 18, 2026. Window: Last 24 Hours.</p>
+                <div class="hero-meta">
+                    <span class="meta-chip">Generated 2026-05-18 17:43:18</span>
+                    <span class="meta-chip">Last 24 Hours</span>
+                    <span class="meta-chip">Sentinel Watcher SOC</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="grid metrics">
+            <div class="card"><div class="metric-label">Total Attacks</div><div class="metric-value">1</div><div class="metric-note">Captured in report window</div></div>
+            <div class="card"><div class="metric-label">Unique Attackers</div><div class="metric-value">1</div><div class="metric-note">Distinct source IPs</div></div>
+            <div class="card"><div class="metric-label">Avg Session Duration</div><div class="metric-value">0s</div><div class="metric-note">Across tracked sessions</div></div>
+            <div class="card"><div class="metric-label">Attacks Blocked</div><div class="metric-value">100%</div><div class="metric-note">Contained by honeypot controls</div></div>
+        </section>
+
+        <section class="card" style="margin-bottom:18px;">
+            <h2>Executive Summary</h2>
+            <p class="subtitle">Sentinel Watcher observed 1 security events from 1 unique attacker IPs during Last 24 Hours. The most active attacker was 192.168.116.1, and the most common attack pattern was Network Traffic. The overall assessed risk level is Low.</p>
+        </section>
+
+        <section class="grid two-col">
+            <div class="card">
+                <h2>Threat Trend</h2>
+                <canvas id="trendChart"></canvas>
+            </div>
+            <div class="card">
+                <h2>Risk Distribution</h2>
+                <canvas id="riskChart"></canvas>
+                <table style="margin-top:14px;"><tbody>
+                    
+                    <tr><td>Critical</td><td>0.0%</td><td>0 events</td></tr>
+                    
+                    <tr><td>High</td><td>0.0%</td><td>0 events</td></tr>
+                    
+                    <tr><td>Medium</td><td>0.0%</td><td>0 events</td></tr>
+                    
+                    <tr><td>Low</td><td>100.0%</td><td>1 events</td></tr>
+                    
+                </tbody></table>
+            </div>
+        </section>
+
+        <section class="grid three-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>Top Attackers</h2>
+                
+                <table><thead><tr><th>IP</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>192.168.116.1</td><td>1</td></tr>
+                </tbody></table>
+                
+            </div>
+            <div class="card">
+                <h2>Attack Types</h2>
+                <canvas id="attackTypeChart"></canvas>
+            </div>
+            <div class="card">
+                <h2>Top Ports</h2>
+                
+                <table><thead><tr><th>Port</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>80</td><td>1</td></tr>
+                </tbody></table>
+                
+            </div>
+        </section>
+
+        <section class="grid two-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>Top Attacking Countries</h2>
+                
+                <table><thead><tr><th>Country</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>Lab / Internal</td><td>1</td></tr>
+                </tbody></table>
+                
+            </div>
+            <div class="card">
+                <h2>Top Honey Files</h2>
+                
+                <table><thead><tr><th>File</th><th>Touches</th></tr></thead><tbody>
+                    <tr><td>/favicon.ico</td><td>1</td></tr>
+                </tbody></table>
+                
+            </div>
+        </section>
+
+        <section class="grid two-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>YARA Detection Summary</h2>
+                <table><tbody>
+                    <tr><td>Files Scanned</td><td>0</td></tr>
+                    <tr><td>Rule Matches</td><td>0</td></tr>
+                </tbody></table>
+                <div class="empty">No YARA rule matches detected.</div>
+            </div>
+            <div class="card">
+                <h2>YARA Evidence</h2>
+                <div class="empty">No YARA evidence matched this report window.</div>
+            </div>
+        </section>
+
+        <section class="grid two-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>Hybrid File Analysis</h2>
+                <table><tbody>
+                    <tr><td>Artifacts Analyzed</td><td>0</td></tr>
+                    <tr><td>Suspicious Files</td><td>0</td></tr>
+                    <tr><td>VT Confirmed</td><td>0</td></tr>
+                    <tr><td>MIME Mismatches</td><td>0</td></tr>
+                </tbody></table>
+            </div>
+            <div class="card">
+                <h2>File Evidence</h2>
+                <div class="empty">No suspicious file-analysis evidence matched this report window.</div>
+            </div>
+        </section>
+
+        <section class="grid two-col" style="margin-top:18px;">
+            <div class="card">
+                <h2>OWASP Top 10</h2>
+                <canvas id="owaspChart"></canvas>
+                
+                <table style="margin-top:14px;"><thead><tr><th>Category</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>N/A - No Direct Mapping</td><td>1</td></tr>
+                </tbody></table>
+                
+            </div>
+            <div class="card">
+                <h2>MITRE ATT&CK</h2>
+                <canvas id="mitreTacticChart"></canvas>
+                
+                <table style="margin-top:14px;"><thead><tr><th>Technique</th><th>Events</th></tr></thead><tbody>
+                    <tr><td>T1595 - Active Scanning (Reconnaissance)</td><td>1</td></tr>
+                </tbody></table>
+                
+            </div>
+        </section>
+
+        <section class="card" style="margin-top:18px;">
+            <h2>Case Study: Most Complex Session</h2>
+            
+            <p class="subtitle">Session bb73916b-a4df-49cd-8ba9-724e90d32333 from 192.168.116.1 generated 1 command events. Peak risk: Low.</p>
+            
+            <div class="case-event">
+                <div class="time">16:02:14</div>
+                <div class="command">/favicon.ico?</div>
+                <div><span class="pill">Network Traffic / Low</span><div class="subtitle" style="margin-top:8px;">N/A - No Direct Mapping<br>T1595 - Active Scanning (Reconnaissance)</div></div>
+            </div>
+            
+            
+        </section>
+
+        <section class="card" style="margin-top:18px;">
+            <h2>Critical and High Events</h2>
+            <div class="empty">No critical or high-severity events were observed.</div>
+        </section>
+
+        <section class="card" style="margin-top:18px;">
+            <h2>Recommendations</h2>
+            <ul>
+                <li>Block or rate-limit the most active high-risk attacker IP addresses at the firewall.</li><li>Strengthen SSH authentication with key-based access and disable weak credentials.</li><li>Monitor repeated login attempts and alert on credential stuffing patterns.</li><li>Investigate downloaded files and commands using wget, curl, chmod, bash, Python, or Perl.</li><li>Add detections for credential access against /etc/passwd, /etc/shadow, and SSH key material.</li><li>Review exposed services against the OWASP Top 10 categories highlighted in this report.</li><li>Map monitoring coverage to the MITRE ATT&amp;CK tactics and techniques seen in the event timeline.</li><li>Tune alerting rules around persistence, privilege escalation, and command-and-control indicators.</li>
+            </ul>
+        </section>
+
+        
+
+        <div class="footer">Generated 2026-05-18 17:43:18 by Sentinel Watcher SOC Dashboard.</div>
+    </main>
+
+    <script>
+        const trendLabels = ["18:00", "19:00", "20:00", "21:00", "22:00", "23:00", "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00"];
+        const trendValues = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+        const riskLabels = ["Critical", "High", "Medium", "Low"];
+        const riskValues = [0, 0, 0, 1];
+        const attackTypeLabels = ["Network Traffic"];
+        const attackTypeValues = [1];
+        const owaspLabels = ["N/A - No Direct Mapping"];
+        const owaspValues = [1];
+        const mitreTacticLabels = ["Reconnaissance"];
+        const mitreTacticValues = [1];
+
+        if (Chart.defaults.global) {
+            Chart.defaults.global.defaultFontColor = '#152033';
+            Chart.defaults.global.animation = false;
+        } else {
+            Chart.defaults.color = '#152033';
+            Chart.defaults.borderColor = '#d9e2ec';
+            Chart.defaults.animation = false;
+        }
+        const palette = ['#168aad', '#2f9e72', '#c98a12', '#d64550', '#6f42c1', '#0f766e', '#f97316', '#475569'];
+
+        new Chart(document.getElementById('trendChart'), {
+            type: 'line',
+            data: {
+                labels: trendLabels,
+                datasets: [{
+                    label: 'Attacks',
+                    data: trendValues,
+                    borderColor: '#168aad',
+                    backgroundColor: 'rgba(22,138,173,0.14)',
+                    fill: true,
+                    tension: 0.35,
+                    pointRadius: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                animation: false,
+                legend: { display: false },
+                scales: { yAxes: [{ ticks: { beginAtZero: true, precision: 0 } }] }
+            }
+        });
+
+        new Chart(document.getElementById('riskChart'), {
+            type: 'pie',
+            data: {
+                labels: riskLabels,
+                datasets: [{
+                    data: riskValues,
+                    backgroundColor: ['#b91c1c', '#d64550', '#c98a12', '#2f9e72'],
+                    borderColor: '#ffffff',
+                    borderWidth: 2
+                }]
+            },
+            options: { responsive: true, animation: false, legend: { position: 'bottom' } }
+        });
+
+        const renderBar = (elementId, labels, values, horizontal = true) => {
+            const canvas = document.getElementById(elementId);
+            if (!canvas) return;
+            new Chart(canvas, {
+                type: horizontal ? 'horizontalBar' : 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: labels.map((_, index) => palette[index % palette.length]),
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    animation: false,
+                    legend: { display: false },
+                    scales: { xAxes: [{ ticks: { beginAtZero: true, precision: 0 } }] }
+                }
+            });
+        };
+
+        renderBar('attackTypeChart', attackTypeLabels, attackTypeValues);
+        renderBar('owaspChart', owaspLabels, owaspValues);
+        renderBar('mitreTacticChart', mitreTacticLabels, mitreTacticValues);
+    </script>
+</body>
+</html>
+    

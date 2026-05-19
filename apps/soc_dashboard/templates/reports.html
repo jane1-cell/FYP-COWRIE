@@ -175,6 +175,27 @@
         white-space: nowrap;
     }
 
+    .report-action-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .report-email-btn {
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .report-name-link {
+        color: #ffffff;
+        font-weight: 800;
+        text-decoration: none;
+    }
+
+    .report-name-link:hover {
+        color: #8dffff;
+        text-decoration: underline;
+    }
+
     .report-download-btn:hover {
         box-shadow: 0 0 18px rgba(0, 242, 255, 0.28);
         color: #ffffff;
@@ -295,6 +316,16 @@
                             <span>Include raw log appendix</span>
                         </label>
                     </div>
+                    <div class="col-md-8">
+                        <label class="report-control-label" for="reportEmailRecipient">Email Recipient</label>
+                        <input class="form-control report-input" id="reportEmailRecipient" name="email_recipient" type="email" placeholder="SOC_REPORT_EMAIL_TO default">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <label class="d-inline-flex align-items-center gap-2 text-white mb-2">
+                            <input id="reportEmailAfterGenerate" name="email_report" type="checkbox" value="1">
+                            <span>Email after generation</span>
+                        </label>
+                    </div>
                     <div class="col-12">
                         <button class="report-generate-btn" id="reportGenerateButton" type="submit">
                             <span class="spinner-border spinner-border-sm d-none" id="reportGenerateSpinner" aria-hidden="true"></span>
@@ -367,17 +398,23 @@
                 <tbody id="reportHistoryBody">
                 {% for report in reports %}
                 <tr>
-                    <td>{{ report.name }}</td>
+                    <td><a class="report-name-link" href="{{ report.view_url }}" target="_blank" rel="noopener">{{ report.name }}</a></td>
                     <td>{{ report.report_type }}</td>
                     <td>{{ report.format }}</td>
                     <td>{{ report.generated_date }}</td>
                     <td>{{ report.status }}</td>
                     <td>{{ report.size }}</td>
                     <td>
-                        <a class="report-download-btn" href="{{ report.download_url }}">
-                            <i class="fa-solid fa-download"></i>
-                            <span>Download {{ report.format }}</span>
-                        </a>
+                        <div class="report-action-group">
+                            <a class="report-download-btn" href="{{ report.download_url }}">
+                                <i class="fa-solid fa-download"></i>
+                                <span>Download {{ report.format }}</span>
+                            </a>
+                            <button class="report-download-btn report-email-btn" type="button" data-email-url="{{ report.email_url }}" data-report-name="{{ report.name }}">
+                                <i class="fa-solid fa-envelope"></i>
+                                <span>Email</span>
+                            </button>
+                        </div>
                     </td>
                 </tr>
                 {% else %}
@@ -424,6 +461,7 @@
     const reportStartDateGroup = document.getElementById("reportStartDateGroup");
     const reportEndDateGroup = document.getElementById("reportEndDateGroup");
     const reportDateHelp = document.getElementById("reportDateHelp");
+    const reportEmailRecipient = document.getElementById("reportEmailRecipient");
     let schedulePollTimer = null;
 
     const openNativeDatePicker = (input) => {
@@ -453,17 +491,23 @@
 
         historyBody.innerHTML = reports.map((report) => `
             <tr>
-                <td>${escapeHtml(report.name)}</td>
+                <td><a class="report-name-link" href="${escapeHtml(report.view_url)}" target="_blank" rel="noopener">${escapeHtml(report.name)}</a></td>
                 <td>${escapeHtml(report.report_type)}</td>
                 <td>${escapeHtml(report.format)}</td>
                 <td>${escapeHtml(report.generated_date)}</td>
                 <td>${escapeHtml(report.status)}</td>
                 <td>${escapeHtml(report.size)}</td>
                 <td>
-                    <a class="report-download-btn" href="${escapeHtml(report.download_url)}">
-                        <i class="fa-solid fa-download"></i>
-                        <span>Download ${escapeHtml(report.format)}</span>
-                    </a>
+                    <div class="report-action-group">
+                        <a class="report-download-btn" href="${escapeHtml(report.download_url)}">
+                            <i class="fa-solid fa-download"></i>
+                            <span>Download ${escapeHtml(report.format)}</span>
+                        </a>
+                        <button class="report-download-btn report-email-btn" type="button" data-email-url="${escapeHtml(report.email_url)}" data-report-name="${escapeHtml(report.name)}">
+                            <i class="fa-solid fa-envelope"></i>
+                            <span>Email</span>
+                        </button>
+                    </div>
                 </td>
             </tr>
         `).join("");
@@ -479,6 +523,42 @@
         }
         const payload = await response.json();
         renderHistory(payload.reports || []);
+    };
+
+    const emailReport = async (button) => {
+        const emailUrl = button.dataset.emailUrl;
+        if (!emailUrl) {
+            return;
+        }
+        const recipient = reportEmailRecipient.value.trim();
+        button.disabled = true;
+        const originalText = button.innerHTML;
+        button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Emailing</span>';
+        setProgress(45, `Emailing ${button.dataset.reportName || "report"}...`);
+        try {
+            const formData = new FormData();
+            formData.set("recipient", recipient);
+            const response = await fetch(emailUrl, {
+                method: "POST",
+                headers: { Accept: "application/json" },
+                body: formData,
+            });
+            const payload = await response.json();
+            if (!response.ok || payload.status !== "ok") {
+                throw new Error(payload.detail || payload.message || "Email failed.");
+            }
+            setProgress(100, `Email sent to ${payload.recipients.join(", ")}`);
+        } catch (error) {
+            setProgress(100, `Error: ${error.message}`);
+        } finally {
+            button.disabled = false;
+            button.innerHTML = originalText;
+            window.setTimeout(() => {
+                if (!button.disabled) {
+                    progressBar.style.width = "0";
+                }
+            }, 2400);
+        }
     };
 
     const clearDateErrors = () => {
@@ -583,7 +663,7 @@
                 throw new Error(payload.detail || payload.message || "Report generation failed.");
             }
             window.clearInterval(progressTimer);
-            setProgress(100, `Generated ${payload.report.name}`);
+            setProgress(100, payload.email ? `Generated and emailed ${payload.report.name}` : `Generated ${payload.report.name}`);
             renderHistory(payload.reports || []);
             await refreshHistory();
         } catch (error) {
@@ -618,6 +698,8 @@
             formData.set("end_date", document.getElementById("reportEndDate").value);
             formData.set("severity_filter", document.getElementById("reportSeverity").value);
             formData.set("attack_phase_filter", document.getElementById("reportPhase").value);
+            formData.set("email_report", document.getElementById("reportEmailAfterGenerate").checked ? "1" : "0");
+            formData.set("email_recipient", reportEmailRecipient.value.trim());
             const response = await fetch("{{ url_for('schedule_report') }}", {
                 method: "POST",
                 headers: { Accept: "application/json" },
@@ -644,6 +726,13 @@
             }, delay);
         } catch (error) {
             scheduleStatusLine.textContent = `Error: ${error.message}`;
+        }
+    });
+
+    historyBody.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-email-url]");
+        if (button) {
+            emailReport(button);
         }
     });
 })();

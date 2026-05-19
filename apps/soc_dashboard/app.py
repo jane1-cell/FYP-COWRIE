@@ -1,8 +1,12 @@
 from flask import Flask, render_template, jsonify, request, redirect, url_for, Response, send_file
 import pyodbc
 from collections import Counter, defaultdict
+from email.message import EmailMessage
+from email.utils import parseaddr
 import hmac
+import mimetypes
 import os
+import smtplib
 import sys
 import ipaddress
 import time
@@ -1981,90 +1985,113 @@ def generate_executive_report(
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Cyber Security Daily Intelligence</title>
+    <title>{{ report_title }}</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@2.9.4/dist/Chart.min.js"></script>
     <style>
         :root {
-            --navy: #001f3f;
-            --navy-deep: #000b18;
-            --gold: #d6a84f;
-            --white: #f8fbff;
-            --muted: #9fb3c8;
-            --panel: rgba(3, 24, 48, 0.92);
-            --border: rgba(214, 168, 79, 0.28);
+            --ink: #152033;
+            --muted: #607084;
+            --soft: #eef3f8;
+            --panel: #ffffff;
+            --line: #d9e2ec;
+            --navy: #12345a;
+            --cyan: #168aad;
+            --green: #2f9e72;
+            --amber: #c98a12;
+            --red: #d64550;
+            --white: #ffffff;
         }
         * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         body {
             margin: 0;
-            background: radial-gradient(circle at top left, #062a54 0, var(--navy-deep) 44%, #00040a 100%);
-            color: var(--white);
+            background: var(--soft);
+            color: var(--ink);
             font-family: Inter, Segoe UI, Arial, sans-serif;
+            font-size: 14px;
         }
         .report {
             max-width: 1180px;
             margin: 0 auto;
-            padding: 34px 24px 44px;
+            padding: 30px 24px 46px;
         }
         .hero {
+            border-radius: 8px;
+            color: var(--white);
+            padding: 34px;
+            background: linear-gradient(135deg, #071c33 0%, #12345a 56%, #176b87 100%);
+            box-shadow: 0 18px 44px rgba(18, 52, 90, 0.18);
+        }
+        .eyebrow { color: #d9f7ff; letter-spacing: 0.13em; text-transform: uppercase; font-size: 12px; font-weight: 800; }
+        h1 { color: #ffffff; margin: 10px 0 8px; font-size: 34px; line-height: 1.12; letter-spacing: 0; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+        .hero .subtitle { color: #eafcff; max-width: 760px; }
+        .hero-meta {
             display: flex;
-            justify-content: space-between;
-            gap: 24px;
-            align-items: center;
-            padding: 30px;
-            border: 1px solid var(--border);
-            background: linear-gradient(135deg, rgba(0,31,63,0.96), rgba(0,9,20,0.92));
-            box-shadow: 0 24px 80px rgba(0,0,0,0.38);
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 22px;
         }
-        .logo {
-            width: 118px;
-            height: 74px;
-            border: 1px solid rgba(214,168,79,0.42);
-            display: grid;
-            place-items: center;
-            color: var(--gold);
+        .meta-chip {
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 999px;
+            color: var(--white);
+            font-size: 12px;
             font-weight: 800;
-            letter-spacing: 0.12em;
+            padding: 8px 12px;
         }
-        .eyebrow { color: var(--gold); letter-spacing: 0.14em; text-transform: uppercase; font-size: 12px; font-weight: 800; }
-        h1 { margin: 10px 0 8px; font-size: 34px; letter-spacing: 0.02em; }
-        .subtitle { margin: 0; color: var(--muted); line-height: 1.5; }
+        .subtitle { margin: 0; color: var(--muted); line-height: 1.6; }
         .grid { display: grid; gap: 18px; }
         .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 22px 0; }
         .three-col { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .card {
-            border: 1px solid rgba(255,255,255,0.08);
+            border: 1px solid var(--line);
+            border-radius: 8px;
             background: var(--panel);
-            padding: 20px;
-            box-shadow: 0 18px 44px rgba(0,0,0,0.24);
+            padding: 22px;
+            box-shadow: 0 12px 30px rgba(18, 52, 90, 0.08);
         }
-        .metric-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; }
-        .metric-value { margin-top: 10px; font-size: 32px; font-weight: 850; color: var(--white); }
-        .metric-note { margin-top: 8px; color: var(--gold); font-size: 13px; }
+        .metrics .card { border-top: 4px solid var(--cyan); }
+        .metrics .card:nth-child(2) { border-top-color: var(--green); }
+        .metrics .card:nth-child(3) { border-top-color: var(--amber); }
+        .metrics .card:nth-child(4) { border-top-color: var(--red); }
+        .metric-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 800; }
+        .metric-value { margin-top: 10px; font-size: 34px; font-weight: 850; color: var(--navy); line-height: 1; }
+        .metric-note { margin-top: 9px; color: var(--muted); font-size: 13px; }
         .two-col { grid-template-columns: 1.25fr 0.75fr; }
-        h2 { margin: 0 0 14px; color: var(--gold); font-size: 18px; letter-spacing: 0.05em; text-transform: uppercase; }
+        h2 {
+            border-left: 4px solid var(--cyan);
+            color: var(--navy);
+            font-size: 17px;
+            letter-spacing: 0.02em;
+            line-height: 1.2;
+            margin: 0 0 16px;
+            padding-left: 10px;
+            text-transform: uppercase;
+        }
         canvas { width: 100% !important; max-height: 300px; }
-        table { width: 100%; border-collapse: collapse; color: var(--white); }
-        th, td { padding: 11px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left; }
-        th { color: var(--gold); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+        table { width: 100%; border-collapse: collapse; color: var(--ink); }
+        th, td { padding: 11px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+        th { background: #f4f7fb; color: var(--navy); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
         td { vertical-align: top; word-break: break-word; }
-        ul { margin: 0; padding-left: 20px; color: #dcecff; line-height: 1.55; }
+        tbody tr:nth-child(even) { background: #f8fafc; }
+        ul { margin: 0; padding-left: 20px; color: var(--ink); line-height: 1.65; }
         li + li { margin-top: 8px; }
         .case-event {
             display: grid;
             grid-template-columns: 86px 1fr 240px;
             gap: 12px;
             padding: 12px 0;
-            border-bottom: 1px solid rgba(255,255,255,0.08);
+            border-bottom: 1px solid var(--line);
             align-items: start;
         }
-        .time { color: var(--gold); font-family: Consolas, monospace; }
-        .command { color: #dcecff; font-family: Consolas, monospace; word-break: break-word; }
-        .pill { display: inline-block; padding: 4px 8px; border: 1px solid var(--border); color: var(--gold); font-size: 12px; }
+        .time { color: var(--cyan); font-family: Consolas, monospace; font-weight: 800; }
+        .command { background: #f4f7fb; border: 1px solid var(--line); border-radius: 6px; color: #26384f; font-family: Consolas, monospace; padding: 8px; word-break: break-word; }
+        .pill { display: inline-block; padding: 5px 9px; border-radius: 999px; background: #e9f6fb; border: 1px solid #bfe5ef; color: var(--navy); font-size: 12px; font-weight: 800; }
         .empty { color: var(--muted); padding: 18px 0; }
-        .footer { margin-top: 22px; color: var(--muted); font-size: 12px; text-align: center; }
+        .footer { margin-top: 24px; color: var(--muted); font-size: 12px; text-align: center; }
         @media (max-width: 900px) {
             .metrics, .two-col, .three-col { grid-template-columns: 1fr; }
-            .hero { align-items: flex-start; flex-direction: column; }
+            .hero { padding: 26px; }
             .case-event { grid-template-columns: 1fr; }
         }
     </style>
@@ -2074,14 +2101,18 @@ def generate_executive_report(
         <section class="hero">
             <div>
                 <div class="eyebrow">Executive Threat Briefing</div>
-                <h1>Cyber Security Daily Intelligence</h1>
+                <h1>{{ report_title }}</h1>
                 <p class="subtitle">Cowrie honeypot activity summary for {{ report_date }}. Window: {{ window_label }}.</p>
+                <div class="hero-meta">
+                    <span class="meta-chip">Generated {{ generated_at }}</span>
+                    <span class="meta-chip">{{ window_label }}</span>
+                    <span class="meta-chip">Sentinel Watcher SOC</span>
+                </div>
             </div>
-            <div class="logo">LOGO</div>
         </section>
 
         <section class="grid metrics">
-            <div class="card"><div class="metric-label">Total Attacks</div><div class="metric-value">{{ total_attacks }}</div><div class="metric-note">Captured in 24 hours</div></div>
+            <div class="card"><div class="metric-label">Total Attacks</div><div class="metric-value">{{ total_attacks }}</div><div class="metric-note">Captured in report window</div></div>
             <div class="card"><div class="metric-label">Unique Attackers</div><div class="metric-value">{{ unique_attackers }}</div><div class="metric-note">Distinct source IPs</div></div>
             <div class="card"><div class="metric-label">Avg Session Duration</div><div class="metric-value">{{ average_session_duration }}</div><div class="metric-note">Across tracked sessions</div></div>
             <div class="card"><div class="metric-label">Attacks Blocked</div><div class="metric-value">{{ containment_rate }}%</div><div class="metric-note">Contained by honeypot controls</div></div>
@@ -2295,14 +2326,14 @@ def generate_executive_report(
         const mitreTacticValues = {{ mitre_tactic_values_json | safe }};
 
         if (Chart.defaults.global) {
-            Chart.defaults.global.defaultFontColor = '#f8fbff';
+            Chart.defaults.global.defaultFontColor = '#152033';
             Chart.defaults.global.animation = false;
         } else {
-            Chart.defaults.color = '#f8fbff';
-            Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+            Chart.defaults.color = '#152033';
+            Chart.defaults.borderColor = '#d9e2ec';
             Chart.defaults.animation = false;
         }
-        const palette = ['#d6a84f', '#4cc9f0', '#72e6a6', '#ff5d73', '#8b5cf6', '#f97316', '#14b8a6', '#f43f5e'];
+        const palette = ['#168aad', '#2f9e72', '#c98a12', '#d64550', '#6f42c1', '#0f766e', '#f97316', '#475569'];
 
         new Chart(document.getElementById('trendChart'), {
             type: 'line',
@@ -2311,8 +2342,8 @@ def generate_executive_report(
                 datasets: [{
                     label: 'Attacks',
                     data: trendValues,
-                    borderColor: '#d6a84f',
-                    backgroundColor: 'rgba(214,168,79,0.16)',
+                    borderColor: '#168aad',
+                    backgroundColor: 'rgba(22,138,173,0.14)',
                     fill: true,
                     tension: 0.35,
                     pointRadius: 2
@@ -2332,8 +2363,8 @@ def generate_executive_report(
                 labels: riskLabels,
                 datasets: [{
                     data: riskValues,
-                    backgroundColor: ['#b91c1c', '#e25555', '#d6a84f', '#37c978'],
-                    borderColor: '#001f3f',
+                    backgroundColor: ['#b91c1c', '#d64550', '#c98a12', '#2f9e72'],
+                    borderColor: '#ffffff',
                     borderWidth: 2
                 }]
             },
@@ -2450,13 +2481,82 @@ def list_generated_reports():
             "generated_date": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
             "size": f"{size_kb:.1f} KB",
             "size_bytes": stat.st_size,
+            "view_url": url_for("view_report_file", filename=report_path.name),
             "download_url": url_for("download_report_file", filename=report_path.name),
+            "email_url": url_for("email_report_file", filename=report_path.name),
         })
     return reports
 
 def save_report_metadata(report_path, metadata):
     meta_path = Path(report_path).with_suffix(Path(report_path).suffix + ".json")
     meta_path.write_text(json.dumps(metadata, indent=2, default=str), encoding="utf-8")
+
+def parse_report_email_recipients(raw_recipients):
+    recipients_text = (raw_recipients or os.getenv("SOC_REPORT_EMAIL_TO") or "").strip()
+    if not recipients_text:
+        raise ValueError("Set SOC_REPORT_EMAIL_TO or enter a recipient email address.")
+
+    recipients = []
+    for part in re.split(r"[;,]", recipients_text):
+        name, address = parseaddr(part.strip())
+        if not address:
+            continue
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+            raise ValueError(f"Invalid recipient email address: {part.strip()}")
+        recipients.append(address)
+
+    if not recipients:
+        raise ValueError("Enter at least one valid recipient email address.")
+    return recipients
+
+·def send_report_email(report_path, recipients=None, subject=None, body=None):
+    report_path = Path(report_path)
+    if not report_path.exists() or not report_path.is_file():
+        raise FileNotFoundError("Report file not found.")
+
+    smtp_host = (os.getenv("SOC_SMTP_HOST") or "").strip()
+    if not smtp_host:
+        raise RuntimeError("Set SOC_SMTP_HOST before sending report emails.")
+
+    use_ssl = env_flag("SOC_SMTP_USE_SSL", "0")
+    use_tls = env_flag("SOC_SMTP_USE_TLS", "1")
+    default_port = 465 if use_ssl else (587 if use_tls else 25)
+    smtp_port = int(os.getenv("SOC_SMTP_PORT", str(default_port)))
+    smtp_username = (os.getenv("SOC_SMTP_USERNAME") or "").strip()
+    smtp_password = os.getenv("SOC_SMTP_PASSWORD") or ""
+    sender = (os.getenv("SOC_SMTP_FROM") or smtp_username).strip()
+    if not sender:
+        raise RuntimeError("Set SOC_SMTP_FROM or SOC_SMTP_USERNAME before sending report emails.")
+
+    recipient_list = parse_report_email_recipients(recipients)
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = ", ".join(recipient_list)
+    msg["Subject"] = subject or f"Sentinel Watcher SOC Report: {report_path.name}"
+    msg.set_content(body or (
+        "A Sentinel Watcher SOC report is attached.\n\n"
+        f"Report: {report_path.name}\n"
+        f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+    ))
+
+    content_type, _ = mimetypes.guess_type(report_path.name)
+    maintype, subtype = (content_type or "application/octet-stream").split("/", 1)
+    msg.add_attachment(
+        report_path.read_bytes(),
+        maintype=maintype,
+        subtype=subtype,
+        filename=report_path.name,
+    )
+
+    smtp_cls = smtplib.SMTP_SSL if use_ssl else smtplib.SMTP
+    with smtp_cls(smtp_host, smtp_port, timeout=30) as smtp:
+        if not use_ssl and use_tls:
+            smtp.starttls()
+        if smtp_username:
+            smtp.login(smtp_username, smtp_password)
+        smtp.send_message(msg)
+
+    return recipient_list
 
 def write_docx_report(report_path, context):
     def paragraph(text, style=None):
@@ -3938,7 +4038,8 @@ def build_attack_path_timeline_events(selected_events):
 
     return timeline
 
-def build_attack_path_view_data(attacks, focus_ip=""):
+def build_attack_path_view_data(attacks, focus_ip="", focus_log_id=""):
+    focus_log_id = (focus_log_id or "").strip()
     phase_catalog = [
         {"name": "Reconnaissance", "icon": "fa-binoculars", "color": "#38bdf8"},
         {"name": "Initial Access", "icon": "fa-key", "color": "#22c55e"},
@@ -3959,6 +4060,11 @@ def build_attack_path_view_data(attacks, focus_ip=""):
             grouped[src_ip].append(attack)
 
     selected_ip = focus_ip if focus_ip in grouped else ""
+    if not selected_ip and focus_log_id:
+        for ip, items in grouped.items():
+            if any((item.get("log_id") or "") == focus_log_id for item in items):
+                selected_ip = ip
+                break
     if not selected_ip and grouped:
         selected_ip = max(
             grouped,
@@ -3984,7 +4090,17 @@ def build_attack_path_view_data(attacks, focus_ip=""):
     ]
 
     y_positions = [30, 58, 42, 68, 26, 54, 38, 64, 32, 60, 46, 70]
+    selected_log_ids = {event.get("log_id") or "" for event in selected_events}
+    if focus_log_id not in selected_log_ids:
+        focus_log_id = ""
     visible_events = selected_events[:12]
+    if focus_log_id and not any((event.get("log_id") or "") == focus_log_id for event in visible_events):
+        focus_index = next(
+            (index for index, event in enumerate(selected_events) if (event.get("log_id") or "") == focus_log_id),
+            0,
+        )
+        window_start = max(0, min(focus_index - 6, max(len(selected_events) - 12, 0)))
+        visible_events = selected_events[window_start:window_start + 12]
     nodes = []
     for index, event in enumerate(visible_events):
         phase_name = classify_attack_path_phase(event)
@@ -4159,6 +4275,7 @@ def build_attack_path_view_data(attacks, focus_ip=""):
         "campaign_metrics": campaign_metrics,
         "timeline_events": timeline_events,
         "threat_timeline_events": threat_timeline,
+        "selected_log_id": focus_log_id,
         "has_data": bool(selected_events),
     }
 
@@ -4218,17 +4335,21 @@ def classify_live_monitor_stage(attack):
 
     return "RECON"
 
-def build_live_monitor_event(attack, storyline_groups):
+def live_monitor_attack_path_time_range(date_mode):
+    return date_mode if date_mode in LIVE_MONITOR_RELATIVE_DAYS else "7d"
+
+def build_live_monitor_event(attack, storyline_groups, date_mode="7d"):
     score = attack.get("score") or 0
     is_threat = bool(is_threat_event(attack))
     session_id = attack.get("session_id") or ""
     src_ip = attack.get("src_ip") or ""
+    log_id = attack.get("log_id") or f"{attack.get('source', 'event')}-{attack.get('timestamp', '')}-{src_ip}"
     group_key = session_id or src_ip
     storyline_meta = storyline_groups.get(group_key, {})
     has_storyline = bool(src_ip and storyline_meta.get("stage_count", 0) > 1)
 
     return {
-        "id": attack.get("log_id") or f"{attack.get('source', 'event')}-{attack.get('timestamp', '')}-{src_ip}",
+        "id": log_id,
         "timestamp": attack.get("timestamp") or "",
         "sort_timestamp": attack.get("sort_timestamp") or attack.get("timestamp") or "",
         "src_ip": src_ip,
@@ -4256,6 +4377,8 @@ def build_live_monitor_event(attack, storyline_groups):
         "storyline_url": url_for(
             "attack_path",
             focus_ip=src_ip,
+            focus_log_id=log_id,
+            time_range=live_monitor_attack_path_time_range(date_mode),
         ) if has_storyline else "",
     }
 
@@ -4285,6 +4408,14 @@ def parse_live_monitor_date(value, hour=0, minute=0, end_of_day=False):
     if end_of_day:
         return parsed.replace(hour=23, minute=59) + timedelta(minutes=1)
     return parsed.replace(hour=hour, minute=minute)
+
+LIVE_MONITOR_RELATIVE_DAYS = {
+    "7d": 7,
+    "30d": 30,
+}
+
+def live_monitor_relative_days(date_mode):
+    return LIVE_MONITOR_RELATIVE_DAYS.get(date_mode, LIVE_MONITOR_RELATIVE_DAYS["7d"])
 
 def build_cowrie_live_where(
     search="",
@@ -4319,7 +4450,8 @@ def build_cowrie_live_where(
         if not start_dt and not end_dt:
             clauses.append("EventTime >= DATEADD(DAY, -7, GETDATE())")
     else:
-        clauses.append("EventTime >= DATEADD(DAY, -7, GETDATE())")
+        days = live_monitor_relative_days(date_mode)
+        clauses.append(f"EventTime >= DATEADD(DAY, -{days}, GETDATE())")
 
     clean_search = (search or "").strip()
     if clean_search:
@@ -4373,7 +4505,8 @@ def build_web_live_where(
         if not start_dt and not end_dt:
             clauses.append("EventTime >= DATEADD(DAY, -7, GETDATE())")
     else:
-        clauses.append("EventTime >= DATEADD(DAY, -7, GETDATE())")
+        days = live_monitor_relative_days(date_mode)
+        clauses.append(f"EventTime >= DATEADD(DAY, -{days}, GETDATE())")
 
     clean_search = (search or "").strip()
     if clean_search:
@@ -4757,7 +4890,7 @@ def build_live_monitor_snapshot(
         group_key: {"stage_count": len(stages)}
         for group_key, stages in grouped_stages.items()
     }
-    enriched = [build_live_monitor_event(event, storyline_groups) for event in events]
+    enriched = [build_live_monitor_event(event, storyline_groups, date_mode=date_mode) for event in events]
 
     return {
         "events": enriched,
@@ -4780,7 +4913,7 @@ def build_live_monitor_snapshot(
 
 def get_live_monitor_filters():
     date_mode = request.args.get("date_mode", "7d")
-    if date_mode not in {"7d", "custom"}:
+    if date_mode not in {*LIVE_MONITOR_RELATIVE_DAYS, "custom"}:
         date_mode = "7d"
     return {
         "page": parse_positive_int(request.args.get("page"), 1, 1, 100000),
@@ -5234,8 +5367,9 @@ def attack_path():
     ensure_cowrie_attack_type_exists()
     filters = get_filters()
     focus_ip = request.args.get("focus_ip", "").strip()
+    focus_log_id = request.args.get("focus_log_id", "").strip()
     attacks = fetch_all_logs(
-        limit_each=300,
+        limit_each=1000 if focus_log_id else 300,
         time_range=filters.get("time_range", "7d"),
         source_filter=filters.get("source_filter", "ALL"),
         attack_type_filter=filters.get("attack_type_filter", "ALL"),
@@ -5244,7 +5378,7 @@ def attack_path():
     return render_template(
         "attack_path.html",
         page="attack_path",
-        attack_path=build_attack_path_view_data(attacks, focus_ip=focus_ip),
+        attack_path=build_attack_path_view_data(attacks, focus_ip=focus_ip, focus_log_id=focus_log_id),
         filters=filters,
     )
 
@@ -5253,8 +5387,9 @@ def api_attack_path_investigation():
     ensure_cowrie_attack_type_exists()
     filters = get_filters()
     focus_ip = request.args.get("focus_ip", request.args.get("ip", "")).strip()
+    focus_log_id = request.args.get("focus_log_id", "").strip()
     attacks = fetch_all_logs(
-        limit_each=300,
+        limit_each=1000 if focus_log_id else 300,
         time_range=filters.get("time_range", "7d"),
         source_filter=filters.get("source_filter", "ALL"),
         attack_type_filter=filters.get("attack_type_filter", "ALL"),
@@ -5263,7 +5398,7 @@ def api_attack_path_investigation():
     return jsonify({
         "generated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
         "filters": filters,
-        "story": build_attack_path_view_data(attacks, focus_ip=focus_ip),
+        "story": build_attack_path_view_data(attacks, focus_ip=focus_ip, focus_log_id=focus_log_id),
     })
 
 @app.route("/overview")
@@ -5327,6 +5462,8 @@ def generate_report_ajax():
     severity_filter = (payload.get("severity_filter") or "ALL").strip()
     attack_phase_filter = (payload.get("attack_phase_filter") or "ALL").strip()
     include_raw_logs = str(payload.get("include_raw_logs", "1")).lower() in {"1", "true", "yes", "on"}
+    email_report = str(payload.get("email_report", "0")).lower() in {"1", "true", "yes", "on"}
+    email_recipient = (payload.get("email_recipient") or "").strip()
     if start_date and end_date:
         try:
             if datetime.fromisoformat(end_date) < datetime.fromisoformat(start_date):
@@ -5363,15 +5500,128 @@ def generate_report_ajax():
             "detail": str(exc),
         }), 500
 
+    email_result = None
+    if email_report:
+        try:
+            recipients = send_report_email(report_path, email_recipient)
+            email_result = {"status": "sent", "recipients": recipients}
+        except Exception as exc:
+            app.logger.exception("Failed to email generated SOC report")
+            return jsonify({
+                "status": "error",
+                "message": "Report generated, but email delivery failed.",
+                "detail": str(exc),
+                "report": {
+                    "name": report_name or report_path.name,
+                    "filename": report_path.name,
+                    "view_url": url_for("view_report_file", filename=report_path.name),
+                    "download_url": url_for("download_report_file", filename=report_path.name),
+                },
+                "reports": list_generated_reports(),
+            }), 500
+
     return jsonify({
         "status": "ok",
-        "message": "Report generated successfully.",
+        "message": "Report generated and emailed successfully." if email_result else "Report generated successfully.",
         "report": {
             "name": report_name or report_path.name,
             "filename": report_path.name,
+            "view_url": url_for("view_report_file", filename=report_path.name),
             "download_url": url_for("download_report_file", filename=report_path.name),
         },
+        "email": email_result,
         "reports": list_generated_reports(),
+    })
+
+def render_docx_report_preview(report_path):
+    try:
+        import xml.etree.ElementTree as ET
+
+        with zipfile.ZipFile(report_path) as docx:
+            document_xml = docx.read("word/document.xml")
+        root = ET.fromstring(document_xml)
+        namespace = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+        paragraphs = []
+        for paragraph in root.findall(".//w:p", namespace):
+            text = "".join(
+                node.text or ""
+                for node in paragraph.findall(".//w:t", namespace)
+            ).strip()
+            if text:
+                paragraphs.append(text)
+    except Exception as exc:
+        app.logger.exception("Failed to render DOCX report preview")
+        paragraphs = [f"DOCX preview could not be rendered: {exc}"]
+
+    escaped_title = html_escape(report_path.name)
+    paragraph_html = "\n".join(
+        f"<p>{html_escape(paragraph)}</p>" for paragraph in paragraphs
+    ) or "<p>No readable text was found in this DOCX report.</p>"
+    return Response(f"""
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{escaped_title}</title>
+    <style>
+        body {{ margin: 0; background: #eef3f8; color: #152033; font-family: Inter, Segoe UI, Arial, sans-serif; }}
+        main {{ max-width: 920px; margin: 0 auto; padding: 34px 22px 48px; }}
+        .preview {{ background: #fff; border: 1px solid #d9e2ec; border-radius: 8px; box-shadow: 0 12px 30px rgba(18, 52, 90, 0.08); padding: 28px; }}
+        h1 {{ color: #12345a; font-size: 28px; margin: 0 0 18px; }}
+        p {{ border-bottom: 1px solid #edf2f7; line-height: 1.65; margin: 0; padding: 10px 0; }}
+    </style>
+</head>
+<body><main><section class="preview"><h1>{escaped_title}</h1>{paragraph_html}</section></main></body>
+</html>
+""", mimetype="text/html")
+
+@app.route("/reports/view/<path:filename>")
+def view_report_file(filename):
+    reports_dir = get_reports_dir().resolve()
+    report_path = (reports_dir / Path(filename).name).resolve()
+    if report_path.parent != reports_dir or not report_path.exists():
+        return jsonify({"status": "error", "message": "Report not found."}), 404
+
+    suffix = report_path.suffix.lower()
+    if suffix == ".docx":
+        return render_docx_report_preview(report_path)
+
+    mimetype = {
+        ".html": "text/html",
+        ".pdf": "application/pdf",
+    }.get(suffix)
+    if not mimetype:
+        return jsonify({"status": "error", "message": "Report preview is not available for this file type."}), 415
+    return send_file(
+        report_path,
+        as_attachment=False,
+        download_name=report_path.name,
+        mimetype=mimetype,
+    )
+
+@app.route("/reports/email/<path:filename>", methods=["POST"])
+def email_report_file(filename):
+    reports_dir = get_reports_dir().resolve()
+    report_path = (reports_dir / Path(filename).name).resolve()
+    if report_path.parent != reports_dir or not report_path.exists():
+        return jsonify({"status": "error", "message": "Report not found."}), 404
+    payload = request.get_json(silent=True) or request.form
+    recipient = (payload.get("recipient") or payload.get("email_recipient") or "").strip()
+    try:
+        recipients = send_report_email(report_path, recipient)
+    except Exception as exc:
+        app.logger.exception("Failed to email SOC report")
+        return jsonify({
+            "status": "error",
+            "message": "Report email failed.",
+            "detail": str(exc),
+        }), 500
+    return jsonify({
+        "status": "ok",
+        "message": "Report emailed successfully.",
+        "recipients": recipients,
+        "filename": report_path.name,
     })
 
 @app.route("/reports/history")
@@ -5488,6 +5738,8 @@ def process_due_scheduled_reports():
                 include_raw_logs=bool(schedule.get("include_raw_logs", True)),
                 generated_by="Sentinel Watcher Scheduler",
             )
+            if schedule.get("email_report"):
+                send_report_email(report_path, schedule.get("email_recipient") or None)
             schedule["last_generated_at"] = now.strftime("%Y-%m-%d %H:%M:%S")
             schedule["next_run_time"] = calculate_next_run(schedule.get("frequency", "daily"), schedule.get("generation_time", "09:00"))
             schedule["status"] = "Generated"
@@ -5535,6 +5787,13 @@ def schedule_report():
                 return jsonify({"status": "error", "message": "End date cannot be earlier than start date."}), 400
         except ValueError:
             return jsonify({"status": "error", "message": "Choose valid custom report dates."}), 400
+    email_report = str(payload.get("email_report", "0")).lower() in {"1", "true", "yes", "on"}
+    email_recipient = (payload.get("email_recipient") or "").strip()
+    if email_report:
+        try:
+            parse_report_email_recipients(email_recipient)
+        except ValueError as exc:
+            return jsonify({"status": "error", "message": str(exc)}), 400
     schedule = {
         "schedule_id": f"schedule_{datetime.now().strftime('%Y%m%d%H%M%S')}",
         "report_type": (payload.get("report_type") or "daily").strip(),
@@ -5547,6 +5806,8 @@ def schedule_report():
         "severity_filter": (payload.get("severity_filter") or "ALL").strip(),
         "attack_phase_filter": (payload.get("attack_phase_filter") or "ALL").strip(),
         "include_raw_logs": str(payload.get("include_raw_logs", "1")).lower() in {"1", "true", "yes", "on"},
+        "email_report": email_report,
+        "email_recipient": email_recipient,
         "is_active": True,
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "last_generated_at": "",
@@ -5898,6 +6159,84 @@ def sessions():
 def api_dashboard():
     ensure_cowrie_attack_type_exists()
     return jsonify(build_dashboard_data(**get_filters()))
+
+def chart_detail_event_payload(event):
+    return {
+        "timestamp": event.get("timestamp", ""),
+        "source": event.get("source", ""),
+        "src_ip": event.get("src_ip", ""),
+        "risk_level": event.get("level", "LOW"),
+        "risk_score": event.get("score", 0),
+        "attack_type": event.get("attack_type", "Unknown"),
+        "owasp_top10": event.get("owasp_top10", ""),
+        "eventid": event.get("eventid", ""),
+        "method": event.get("method", ""),
+        "payload": event.get("payload", ""),
+        "session_id": event.get("session_id", ""),
+        "country": event.get("country", ""),
+        "yara_rule": event.get("yara_rule_name", ""),
+        "vt_verdict": event.get("vt_verdict", ""),
+    }
+
+def event_matches_chart_detail(event, chart_type, value):
+    selected = (value or "").strip()
+    if not selected:
+        return False
+    if chart_type == "risk":
+        return (event.get("level") or "").upper() == selected.upper()
+    if chart_type == "attack_type":
+        return (event.get("attack_type") or "") == selected
+    if chart_type == "owasp":
+        return (event.get("owasp_top10") or "") == selected
+    if chart_type == "source":
+        return (event.get("source") or "").upper() == selected.upper()
+    if chart_type == "src_ip":
+        return (event.get("src_ip") or "") == selected
+    if chart_type == "timeline":
+        timestamp = event.get("timestamp") or ""
+        if len(timestamp) >= 19 and selected:
+            label = timestamp[11:16] if len(selected) == 5 and ":" in selected else timestamp[:10]
+            return label == selected
+        return timestamp == selected
+    return False
+
+@app.route("/api/chart-details")
+def api_chart_details():
+    ensure_cowrie_attack_type_exists()
+    filters = get_filters()
+    chart_type = (request.args.get("chart") or "").strip().lower()
+    value = (request.args.get("value") or "").strip()
+    allowed_charts = {"risk", "attack_type", "owasp", "source", "src_ip", "timeline"}
+    if chart_type not in allowed_charts or not value:
+        return jsonify({
+            "status": "error",
+            "message": "Choose a valid chart segment.",
+            "events": [],
+        }), 400
+
+    events = fetch_all_logs(
+        limit_each=400,
+        time_range=filters.get("time_range", "7d"),
+        source_filter=filters.get("source_filter", "ALL"),
+        attack_type_filter=filters.get("attack_type_filter", "ALL"),
+        risk_filter=filters.get("risk_filter", "ALL"),
+        yara_filter=filters.get("yara_filter", "ALL"),
+        vt_filter=filters.get("vt_filter", "ALL"),
+        mime_filter=filters.get("mime_filter", "ALL"),
+        upload_filter=filters.get("upload_filter", "ALL"),
+    )
+    matched_events = [
+        chart_detail_event_payload(event)
+        for event in events
+        if event_matches_chart_detail(event, chart_type, value)
+    ][:80]
+    return jsonify({
+        "status": "ok",
+        "chart": chart_type,
+        "value": value,
+        "count": len(matched_events),
+        "events": matched_events,
+    })
 
 @app.route("/api/live-monitor/events")
 def api_live_monitor_events():

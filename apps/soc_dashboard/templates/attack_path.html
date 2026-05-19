@@ -1620,6 +1620,26 @@
         }
     }
 
+    function selectFocusedNode({ openInspector = false } = {}) {
+        const focusId = String(attackPathData.selected_log_id || "");
+        if (!focusId) {
+            return false;
+        }
+        const button = Array.from(document.querySelectorAll(".node"))
+            .find((candidate) => String(candidate.dataset.nodeId) === focusId);
+        if (!button) {
+            return false;
+        }
+        if (!button.classList.contains("active")) {
+            selectNode(button);
+        }
+        button.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+        if (openInspector && selectedNode) {
+            window.setTimeout(() => openDrawer(selectedNode), 250);
+        }
+        return true;
+    }
+
     function bindNodeButtons() {
         document.querySelectorAll(".node").forEach((button) => {
             button.addEventListener("click", (event) => {
@@ -1810,6 +1830,7 @@
         renderJourney();
         clearDetails();
         closeDrawer();
+        selectFocusedNode({ openInspector: Boolean(attackPathData.selected_log_id) });
     }
 
     async function loadAttacker(ip) {
@@ -1841,6 +1862,7 @@
         } else {
             nextUrl.searchParams.delete("focus_ip");
         }
+        nextUrl.searchParams.delete("focus_log_id");
         const selectedTimeRange = document.getElementById("time_range");
         if (selectedTimeRange?.value) {
             nextUrl.searchParams.set("time_range", selectedTimeRange.value);
@@ -1897,6 +1919,7 @@
     });
     bindNodeButtons();
     renderJourney();
+    selectFocusedNode({ openInspector: Boolean(attackPathData.selected_log_id) });
 
     document.addEventListener("click", (event) => {
         if (attackPathHelp && !event.target.closest("#attackPathHelp")) {
